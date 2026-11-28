@@ -34,10 +34,11 @@ export default function AdminHeader() {
         {/* Language switch */}
         <button
           onClick={() => setLanguage(language === "vi" ? "en" : "vi")}
-          className="px-2.5 py-1 text-xs font-bold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          title="Switch Language"
+          className="px-2.5 py-1 text-xs font-bold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1.5"
+          title={language === "vi" ? "Switch to English" : "Chuyển sang Tiếng Việt"}
         >
-          {language.toUpperCase()}
+          <i className="fa-solid fa-globe"></i>
+          {language === "vi" ? "EN" : "VI"}
         </button>
 
         {/* Theme toggle */}

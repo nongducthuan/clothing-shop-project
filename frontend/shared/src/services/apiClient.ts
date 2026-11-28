@@ -1,6 +1,6 @@
 import axios, { AxiosInstance, InternalAxiosRequestConfig } from "axios";
 import { getConfig } from "../config";
-import { buildLoginPath } from "../utils/redirectUtils";
+import { getHardLoginUrl } from "../utils/sessionRedirect";
 
 const API: AxiosInstance = axios.create();
 
@@ -94,8 +94,7 @@ API.interceptors.response.use(
           localStorage.removeItem("token");
           localStorage.removeItem("refreshToken");
           localStorage.removeItem("user");
-          const target = buildLoginPath(`${window.location.pathname}${window.location.search}${window.location.hash}`);
-          window.location.href = target;
+          window.location.href = getHardLoginUrl(window.location);
         }
         return Promise.reject(error);
       }

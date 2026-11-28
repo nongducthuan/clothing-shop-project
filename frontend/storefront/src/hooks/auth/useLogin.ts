@@ -45,13 +45,7 @@ export function useLogin() {
 
       login(user, token, refreshToken);
 
-      const adminUrl = process.env.NEXT_PUBLIC_ADMIN_URL;
-      if (user.role === "admin" && adminUrl) {
-        // Admin chạy ở app/domain riêng; phiên đăng nhập không dùng chung giữa 2 origin.
-        window.location.assign(adminUrl);
-      } else {
-        navigate(getSafeRedirect(new URLSearchParams(window.location.search).get(REDIRECT_PARAM)), { replace: true });
-      }
+      navigate(getSafeRedirect(new URLSearchParams(window.location.search).get(REDIRECT_PARAM)), { replace: true });
     } catch (err) {
       const axiosErr = err as { response?: { data?: ApiErrorPayload } };
       // /auth/login đi qua middleware validate() → ưu tiên lỗi field cụ thể

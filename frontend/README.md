@@ -73,7 +73,7 @@ cp admin/.env.example admin/.env
 | --- | --- | --- |
 | `NEXT_PUBLIC_API_URL` | URL gốc của Backend REST API | `http://localhost:5000/api` |
 | `NEXT_PUBLIC_IMAGE_URL` | URL gốc phục vụ file ảnh tĩnh từ Backend | `http://localhost:5000` |
-| `NEXT_PUBLIC_ADMIN_URL` | URL trang Admin (dùng cho link chuyển trang quản trị) | `http://localhost:5174` |
+| `ADMIN_ORIGIN` | Origin của app Admin; storefront proxy `/admin/*` sang đây (chỉ phía server) | `http://localhost:5174` |
 
 #### Biến môi trường Admin (`frontend/admin/.env`)
 

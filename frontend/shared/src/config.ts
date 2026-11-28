@@ -2,6 +2,8 @@ export interface SharedConfig {
   apiUrl: string;
   imageUrl: string;
   socketUrl: string;
+  /** Tiền tố đường dẫn của app (VD "/admin"). Để trống nếu app chạy ở root. */
+  basePath?: string;
 }
 
 let cfg: SharedConfig | null = null;

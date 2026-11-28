@@ -2,6 +2,7 @@ import { useState, useEffect, ReactNode } from "react";
 import API from "../services/apiClient";
 import { User } from "../types";
 import { AuthContext } from "./AuthContext";
+import { getHardLoginUrl } from "../utils/sessionRedirect";
 
 interface AuthProviderProps {
   children: ReactNode;
@@ -51,7 +52,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
       localStorage.removeItem("token");
       localStorage.removeItem("refreshToken");
       localStorage.removeItem("user");
-      window.location.href = "/login";
+      window.location.href = getHardLoginUrl();
     }
   };
 

@@ -13,6 +13,7 @@ configureShared({
   apiUrl,
   imageUrl,
   socketUrl,
+  basePath: "/admin",
 });
 
 createRoot(document.getElementById("root")!).render(
