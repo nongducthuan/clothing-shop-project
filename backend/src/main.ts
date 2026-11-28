@@ -8,6 +8,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { SocketIoAdapter } from './socket/socket-io.adapter';
 import { SocketService } from './socket/socket.service';
 import { checkCriticalEnv } from './utils/envCheck';
+import { getAllowedFrontendOrigins } from './utils/appUrls';
 import helmet from 'helmet';
 import path from 'path';
 import { Logger } from '@nestjs/common';
@@ -25,10 +26,7 @@ async function bootstrap() {
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
   // CORS
-  const configuredFrontendUrls = (process.env.FRONTEND_URL || '')
-    .split(',')
-    .map((url) => url.trim().replace(/\/+$/, ''))
-    .filter(Boolean);
+  const configuredFrontendUrls = getAllowedFrontendOrigins();
 
   const allowedOrigins = [
     'http://localhost:5173',

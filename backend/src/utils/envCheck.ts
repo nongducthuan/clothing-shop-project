@@ -19,10 +19,14 @@ export const CRITICAL_ENV = [
     effect: 'POST /api/auth/login và /api/auth/refresh lỗi 500 (register vẫn chạy → rất dễ chẩn đoán sai)',
   },
   {
-    name: 'FRONTEND_URL',
+    name: 'STOREFRONT_URL',
     effect:
-      'CORS trong src/index.ts không có fallback → frontend trên domain thật bị chặn mọi request; ' +
-      'đồng thời Socket.io và redirect MoMo trỏ sai về localhost:5173',
+      'storefront trên domain thật bị CORS chặn mọi request; ' +
+      'đồng thời redirect MoMo trỏ sai về localhost:5173',
+  },
+  {
+    name: 'ADMIN_URL',
+    effect: 'trang admin trên domain riêng (không phải *.vercel.app / *.onrender.com) bị CORS và Socket.io chặn',
   },
   {
     name: 'BACKEND_URL',

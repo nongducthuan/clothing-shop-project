@@ -12,5 +12,6 @@ process.env.VNP_TMNCODE = 'TEST_TMN';
 process.env.VNP_HASHSECRET = 'test_secret_key_vnpay';
 process.env.VNP_URL = 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
 process.env.VNP_RETURNURL = 'http://localhost:5173/payment-return';
-process.env.FRONTEND_URL = 'http://localhost:5173';
+process.env.STOREFRONT_URL = 'http://localhost:5173';
+process.env.ADMIN_URL = 'http://localhost:5174';
 process.env.BACKEND_URL = 'http://localhost:5000/api';

@@ -34,7 +34,8 @@ describe('src/utils/envCheck – biến môi trường bắt buộc', () => {
           'DATABASE_URL',
           'JWT_SECRET',
           'JWT_REFRESH_SECRET',
-          'FRONTEND_URL',
+          'STOREFRONT_URL',
+          'ADMIN_URL',
           'BACKEND_URL',
         ])
       );
@@ -72,8 +73,9 @@ describe('src/utils/envCheck – biến môi trường bắt buộc', () => {
       walk(srcDir);
       const code = sources.join('\n');
 
+      // Chấp nhận cả `process.env.TÊN` lẫn `env.TÊN` (hàm nhận tham số env mặc định process.env).
       const unused = CRITICAL_ENV.map((item) => item.name).filter(
-        (name) => !code.includes(`process.env.${name}`)
+        (name) => !new RegExp(`\\benv\\.${name}\\b`).test(code)
       );
       expect(unused).toEqual([]);
     });
@@ -96,10 +98,10 @@ describe('src/utils/envCheck – biến môi trường bắt buộc', () => {
       expect(getMissingCriticalEnv(env)).toEqual(['DATABASE_URL', 'JWT_SECRET']);
     });
 
-    it('báo đúng FRONTEND_URL và BACKEND_URL khi thiếu (lỗi CORS / callback thanh toán)', () => {
-      const env = fullEnv({ FRONTEND_URL: undefined, BACKEND_URL: '   ' });
+    it('báo đúng STOREFRONT_URL, ADMIN_URL và BACKEND_URL khi thiếu (lỗi CORS / callback thanh toán)', () => {
+      const env = fullEnv({ STOREFRONT_URL: undefined, ADMIN_URL: '', BACKEND_URL: '   ' });
 
-      expect(getMissingCriticalEnv(env)).toEqual(['FRONTEND_URL', 'BACKEND_URL']);
+      expect(getMissingCriticalEnv(env)).toEqual(['STOREFRONT_URL', 'ADMIN_URL', 'BACKEND_URL']);
     });
   });
 
