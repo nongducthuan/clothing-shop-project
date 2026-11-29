@@ -45,7 +45,7 @@ API.interceptors.response.use(
     // Login/register/refresh answer 401 for "wrong credentials" / "bad refresh token",
     // not "expired access token": refreshing and redirecting there reloads the page
     // and wipes the error message the user is meant to see.
-    const isAuthRoute = /\/auth\/(login|register|refresh)(?:[/?#]|$)/.test(originalRequest.url ?? "");
+    const isAuthRoute = /\/auth\/(?:admin\/)?(login|register|refresh)(?:[/?#]|$)/.test(originalRequest.url ?? "");
     // Only a request that carried a token can have an expired session.
     const hadAuthHeader = Boolean(originalRequest.headers?.Authorization);
 
@@ -74,7 +74,7 @@ API.interceptors.response.use(
 
             const apiUrl = getConfig().apiUrl;
             const { data } = await axios.post(
-              `${apiUrl}/auth/refresh`,
+              `${apiUrl}${getConfig().authScope === "admin" ? "/auth/admin/refresh" : "/auth/refresh"}`,
               { refreshToken: storedRefreshToken }
             );
             localStorage.setItem("token", data.token);

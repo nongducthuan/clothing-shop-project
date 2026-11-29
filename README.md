@@ -207,7 +207,6 @@ clothing-shop-project/
 | --- | --- | --- |
 | `NEXT_PUBLIC_API_URL` | URL gốc của API Backend | `http://localhost:5000/api` |
 | `NEXT_PUBLIC_IMAGE_URL` | URL gốc phục vụ ảnh tĩnh từ Backend | `http://localhost:5000` |
-| `NEXT_PUBLIC_ADMIN_URL` | URL trang Admin | `http://localhost:5174` |
 
 **Admin** (`frontend/admin/.env`):
 

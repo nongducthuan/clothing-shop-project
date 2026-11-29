@@ -41,7 +41,13 @@ export class StorefrontAuthService {
     }
   }
 
-  async login(body: { identifier?: string; password?: string }) {
+  /**
+   * Đăng nhập theo "cổng":
+   * - scope 'storefront' (mặc định): chỉ tài khoản KHÔNG phải admin mới đăng nhập được.
+   * - scope 'admin': chỉ tài khoản admin mới đăng nhập được.
+   * Admin chỉ được đăng nhập ở trang admin riêng; khách không bao giờ nhận được token admin.
+   */
+  async login(body: { identifier?: string; password?: string }, scope: 'storefront' | 'admin' = 'storefront') {
     try {
       const { identifier, password } = body;
       if (!identifier || !password) throw new BadRequestException({ message: 'Please enter email/phone and password' });
@@ -51,6 +57,10 @@ export class StorefrontAuthService {
         include: { membership: true },
       });
       if (!user || !(await bcrypt.compare(password, user.password))) {
+        throw new UnauthorizedException({ message: 'Incorrect account or password' });
+      }
+      // Sai cổng → cùng thông báo với sai mật khẩu để không lộ tài khoản đó có tồn tại / là admin.
+      if ((scope === 'admin') !== (user.role === 'admin')) {
         throw new UnauthorizedException({ message: 'Incorrect account or password' });
       }
       const token = jwt.sign(
@@ -130,7 +140,7 @@ export class StorefrontAuthService {
     }
   }
 
-  async refreshToken(body: { refreshToken?: string }) {
+  async refreshToken(body: { refreshToken?: string }, scope: 'storefront' | 'admin' = 'storefront') {
     try {
       const token = body.refreshToken;
       if (!token) throw new UnauthorizedException({ message: 'Refresh token is required' });
@@ -143,6 +153,8 @@ export class StorefrontAuthService {
       const user = await this.prisma.user.findUnique({ where: { id: decoded.id } });
       if (!user || !user.refresh_token) throw new ForbiddenException({ message: 'Refresh token not found' });
       if (!(await bcrypt.compare(token, user.refresh_token))) throw new ForbiddenException({ message: 'Refresh token mismatch' });
+      // Phiên admin chỉ được gia hạn ở cổng admin, phiên customer chỉ ở cổng storefront.
+      if ((scope === 'admin') !== (user.role === 'admin')) throw new ForbiddenException({ message: 'Invalid or expired refresh token' });
       const newAccessToken = jwt.sign({ id: user.id, name: user.name, email: user.email, role: user.role }, process.env.JWT_SECRET as string, { expiresIn: '15m' });
       const newRefreshToken = jwt.sign({ id: user.id }, process.env.JWT_REFRESH_SECRET as string, { expiresIn: '7d' });
       const hashed = await bcrypt.hash(newRefreshToken, 10);

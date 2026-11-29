@@ -34,7 +34,7 @@ export function useLogin() {
     setIsLoading(true);
 
     try {
-      const res = await API.post("/auth/login", form);
+      const res = await API.post("/auth/admin/login", form);
       const { user, token, refreshToken } = res.data;
 
       if (!user || !token || !refreshToken) {

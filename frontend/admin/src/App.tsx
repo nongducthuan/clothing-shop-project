@@ -42,7 +42,7 @@ export default function App() {
         <LanguageProvider>
           <ToastProvider>
             <AuthProvider>
-              <BrowserRouter basename="/admin">
+              <BrowserRouter>
                 <Suspense fallback={<PageLoader />}>
                   <Routes>
                     <Route path="/login" element={<Login />} />

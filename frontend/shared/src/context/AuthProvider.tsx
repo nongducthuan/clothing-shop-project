@@ -3,16 +3,34 @@ import API from "../services/apiClient";
 import { User } from "../types";
 import { AuthContext } from "./AuthContext";
 import { getHardLoginUrl } from "../utils/sessionRedirect";
+import { getConfig } from "../config";
 
 interface AuthProviderProps {
   children: ReactNode;
 }
 
+const clearSession = () => {
+  try {
+    localStorage.removeItem("token");
+    localStorage.removeItem("refreshToken");
+    localStorage.removeItem("user");
+  } catch {}
+};
+
+// Storefront không được giữ phiên admin (VD phiên cũ từ trước khi tách admin ra domain riêng).
+const isForbiddenOnThisApp = (u: { role?: string } | null | undefined): boolean =>
+  (getConfig().authScope ?? "storefront") !== "admin" && u?.role === "admin";
+
 const getInitialUser = (): User | null => {
   if (typeof window === "undefined") return null;
   try {
     const storedUser = localStorage.getItem("user");
-    return storedUser ? (JSON.parse(storedUser) as User) : null;
+    const parsed = storedUser ? (JSON.parse(storedUser) as User) : null;
+    if (isForbiddenOnThisApp(parsed)) {
+      clearSession();
+      return null;
+    }
+    return parsed;
   } catch {
     try { localStorage.removeItem("user"); } catch {}
     return null;
@@ -65,6 +83,11 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
       if (res.data) {
         if (!localStorage.getItem("token")) return;
+        if (isForbiddenOnThisApp(res.data)) {
+          clearSession();
+          setUser(null);
+          return;
+        }
 
         setUser((prev) => {
           if (!prev && !localStorage.getItem("token")) return null;

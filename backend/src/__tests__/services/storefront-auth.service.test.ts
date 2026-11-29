@@ -1,4 +1,5 @@
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { StorefrontAuthService } from '../../storefront/services/storefront-auth.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -139,6 +140,68 @@ describe('StorefrontAuthService', () => {
           role: 'customer',
         }),
       });
+    });
+  });
+
+  describe('login scope', () => {
+    const adminRow = {
+      id: 9, email: 'admin@test.com', phone: '0900000000', password: 'hashed',
+      name: 'Admin', role: 'admin', total_spent: 0, membership: null,
+    };
+
+    it('rejects an admin account on the storefront login', async () => {
+      prismaMock.user.findFirst.mockResolvedValueOnce(adminRow);
+      (bcrypt.compare as jest.Mock).mockResolvedValueOnce(true);
+
+      await expect(service.login({ identifier: 'admin@test.com', password: 'right' }))
+        .rejects.toThrow(UnauthorizedException);
+    });
+
+    it('rejects a customer account on the admin login', async () => {
+      prismaMock.user.findFirst.mockResolvedValueOnce({ ...adminRow, id: 1, role: 'customer' });
+      (bcrypt.compare as jest.Mock).mockResolvedValueOnce(true);
+
+      await expect(service.login({ identifier: 'admin@test.com', password: 'right' }, 'admin'))
+        .rejects.toThrow(UnauthorizedException);
+    });
+
+    it('accepts an admin account on the admin login', async () => {
+      prismaMock.user.findFirst.mockResolvedValueOnce(adminRow);
+      (bcrypt.compare as jest.Mock).mockResolvedValueOnce(true);
+
+      const result = await service.login({ identifier: 'admin@test.com', password: 'right' }, 'admin');
+      expect(result).toMatchObject({ user: expect.objectContaining({ role: 'admin' }) });
+    });
+  });
+
+  describe('refreshToken scope', () => {
+    const row = (role: string) => ({
+      id: 5, email: 'x@test.com', name: 'X', role, refresh_token: 'hashed_refresh',
+    });
+
+    const validRefresh = () => jwt.sign({ id: 5 }, 'test_jwt_refresh_secret', { expiresIn: '7d' });
+
+    it('refuses to refresh an admin session on the storefront', async () => {
+      prismaMock.user.findUnique.mockResolvedValueOnce(row('admin'));
+      (bcrypt.compare as jest.Mock).mockResolvedValueOnce(true);
+
+      await expect(service.refreshToken({ refreshToken: validRefresh() })).rejects.toThrow(ForbiddenException);
+      expect(prismaMock.user.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses to refresh a customer session on the admin gateway', async () => {
+      prismaMock.user.findUnique.mockResolvedValueOnce(row('customer'));
+      (bcrypt.compare as jest.Mock).mockResolvedValueOnce(true);
+
+      await expect(service.refreshToken({ refreshToken: validRefresh() }, 'admin')).rejects.toThrow(ForbiddenException);
+    });
+
+    it('refreshes an admin session on the admin gateway', async () => {
+      prismaMock.user.findUnique.mockResolvedValueOnce(row('admin'));
+      (bcrypt.compare as jest.Mock).mockResolvedValueOnce(true);
+
+      const result = await service.refreshToken({ refreshToken: validRefresh() }, 'admin');
+      expect(result).toMatchObject({ token: expect.any(String), refreshToken: expect.any(String) });
     });
   });
 

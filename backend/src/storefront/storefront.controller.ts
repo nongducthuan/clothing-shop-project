@@ -71,13 +71,27 @@ export class StorefrontController {
   @Post('auth/login')
   @HttpCode(200)
   login(@Body(new ZodValidationPipe(loginSchema)) body: { identifier?: string; password?: string }) {
-    return this.storefrontAuthService.login(body);
+    return this.storefrontAuthService.login(body, 'storefront');
+  }
+
+  // Cổng đăng nhập riêng cho trang admin (loom-admin-vn.vercel.app). Chỉ role 'admin' đăng nhập được.
+  @Throttle({ default: { limit: 5, ttl: 15 * 60 * 1000 } })
+  @Post('auth/admin/login')
+  @HttpCode(200)
+  adminLogin(@Body(new ZodValidationPipe(loginSchema)) body: { identifier?: string; password?: string }) {
+    return this.storefrontAuthService.login(body, 'admin');
   }
 
   @Post('auth/refresh')
   @HttpCode(200)
   refreshToken(@Body() body: { refreshToken?: string }) {
-    return this.storefrontAuthService.refreshToken(body);
+    return this.storefrontAuthService.refreshToken(body, 'storefront');
+  }
+
+  @Post('auth/admin/refresh')
+  @HttpCode(200)
+  adminRefreshToken(@Body() body: { refreshToken?: string }) {
+    return this.storefrontAuthService.refreshToken(body, 'admin');
   }
 
   @UseGuards(JwtAuthGuard)

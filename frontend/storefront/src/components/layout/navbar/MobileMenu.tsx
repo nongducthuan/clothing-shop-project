@@ -169,18 +169,6 @@ const MobileMenu = ({ isOpen, onClose, user, menuData, navigate, onLogout }: { i
               </div>
             ))}
           </div>
-
-          {/* Admin Link Mobile */}
-          {user?.role === "admin" && (
-            <div className="mt-6">
-              <a
-                href="/admin/"
-                className="w-full py-3.5 bg-slate-900 dark:bg-slate-700 text-white rounded-xl font-bold transition-all hover:bg-slate-800 dark:hover:bg-slate-600 flex items-center justify-center gap-2"
-              >
-                {t("nav.dashboard", "Dashboard")}
-              </a>
-            </div>
-          )}
         </div>
 
         {/* Logout Mobile */}
