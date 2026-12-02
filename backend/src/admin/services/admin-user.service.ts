@@ -10,7 +10,7 @@ import {
   validatePhone,
 } from '../utils/userValidation';
 
-export const ADMIN_USER_SAFE_SELECT = {
+const ADMIN_USER_SAFE_SELECT = {
   id: true,
   name: true,
   email: true,
@@ -21,7 +21,7 @@ export const ADMIN_USER_SAFE_SELECT = {
   created_at: true,
 } as const;
 
-export const ADMIN_MEMBERSHIP_SELECT = {
+const ADMIN_MEMBERSHIP_SELECT = {
   id: true,
   name: true,
   name_vi: true,

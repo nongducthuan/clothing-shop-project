@@ -1,8 +1,8 @@
 import { AppError } from '../../utils/AppError';
 
-export const PHONE_REGEX = /^[0-9]{10,11}$/;
+const PHONE_REGEX = /^[0-9]{10,11}$/;
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-export const MIN_PASSWORD_LENGTH = 6;
+const MIN_PASSWORD_LENGTH = 6;
 
 export const parseId = (raw: unknown, label: string): number => {
     const id = Number(raw);

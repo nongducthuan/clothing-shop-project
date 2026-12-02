@@ -1,4 +1,3 @@
-import { getImageUrl } from "@shop/shared/utils/imageUtils";
 import { useLanguage } from "@shop/shared/context/LanguageContext";
 import type { useProductDetail } from "@/hooks/useProductDetail";
 

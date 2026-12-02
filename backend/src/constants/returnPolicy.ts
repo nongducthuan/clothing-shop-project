@@ -6,7 +6,7 @@ export const RETURN_WINDOW_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 type DateLike = Date | string | null | undefined;
-export type ReturnWindowOrder = { delivered_at?: DateLike; updated_at?: DateLike };
+type ReturnWindowOrder = { delivered_at?: DateLike; updated_at?: DateLike };
 
 export class ReturnWindowExpiredError extends Error {
     constructor() {

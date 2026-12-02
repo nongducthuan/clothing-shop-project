@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 
 const logger = new Logger('EmailService');
 
-export interface BrevoEmailResponse {
+interface BrevoEmailResponse {
   message?: string;
   messageId?: string;
   [key: string]: unknown;

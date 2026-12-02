@@ -249,12 +249,6 @@ ${shopContext}`;
     return response.text();
 }
 
-
-// Backward-compatible API for the legacy Express chat controller.
-export function generateAiResponse(db: PrismaClient, message: string, history: ChatMessageHistory[] = [], language = 'vi'): Promise<string> {
-    return generateAiResponseWithPrisma(db, message, history, language);
-}
-
 @Injectable()
 export class AiService {
     constructor(private readonly prisma: PrismaService) {}

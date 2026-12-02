@@ -1,4 +1,4 @@
-export const IMAGE_URL = process.env.NEXT_PUBLIC_IMAGE_URL;
+import { Gift, Truck, RotateCcw } from "lucide-react";
 
 export const COLLECTIONS = [
   {
@@ -51,8 +51,6 @@ export const LOOKBOOK_IMAGES = [
   "/assets/images/lookbook2.png",
   "/assets/images/lookbook3.png",
 ];
-
-import { Gift, Truck, RotateCcw } from "lucide-react";
 
 export const POLICIES = [
   { icon: Gift, title: "Discounts", titleKey: "home.discounts", desc: "10% off up to 50K on orders from 300k", descKey: "home.discounts_desc", color: "text-amber-500 bg-amber-50" },

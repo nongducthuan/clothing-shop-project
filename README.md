@@ -2,8 +2,8 @@
 
 Website thương mại điện tử chuyên bán quần áo và thời trang, tích hợp hệ thống quản lý bán hàng, gợi ý sản phẩm liên quan, xác thực OTP và thanh toán trực tuyến dành cho đồ án sinh viên.
 
-![Test suites](https://img.shields.io/badge/test--suites-53-blue?logo=jest)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)
+![Test suites](https://img.shields.io/badge/test--suites-62-blue?logo=jest)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.x%20%2F%206.x-3178C6?logo=typescript&logoColor=white)
 ![NestJS](https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![Prisma](https://img.shields.io/badge/Prisma-ORM-2D3748?logo=prisma&logoColor=white)
@@ -19,7 +19,7 @@ Website thương mại điện tử chuyên bán quần áo và thời trang, t�
 - **Tự động định vị & Nhập địa chỉ (Nominatim API)**: Tích hợp OpenStreetMap Nominatim API tự động lấy địa chỉ giao hàng chính xác qua GPS hoặc định vị IP.
 - **Giỏ hàng & Đặt hàng**: Thêm/xóa sản phẩm vào giỏ hàng, áp dụng Voucher giảm giá và tiến hành đặt hàng.
 - **Thanh toán trực tuyến đa kênh (MoMo / VNPay)**: Tích hợp cổng thanh toán MoMo và VNPay-QR (Mobile Banking / NCB Sandbox).
-- **Thanh toán lại & Đổi phương thức thanh toán (Repayment)**: Đơn MoMo/VNPay chưa hoàn tất có thể thanh toán lại hoặc chuyển sang COD (chỉ khi đơn còn **Chờ xử lý / Đã xác nhận**; backend cũng chặn khởi tạo thanh toán mới ở trạng thái khác) ngay tại **Tra cứu đơn hàng**, **Hồ sơ cá nhân** và **Trang kết quả thanh toán** (`POST /orders/:id/repay`).
+- **Thanh toán lại & Đổi phương thức thanh toán (Repayment)**: Đơn MoMo/VNPay chưa hoàn tất có thể thanh toán lại hoặc chuyển sang COD (chỉ khi đơn còn **Chờ xử lý / Đã xác nhận**; backend cũng chặn khởi tạo thanh toán mới ở trạng thái khác) ngay tại **Tra cứu đơn hàng**, **Hồ sơ cá nhân** và **Trang kết quả thanh toán** (`POST /api/orders/:id/repay`).
 - **Tự động hủy đơn online chưa thanh toán (Auto-Cancel sau 30 phút)**: Job nền `autoCancelService` (`node-cron`, quét mỗi 5 phút) tự động hủy đơn **Pending + Unpaid** của MoMo/VNPay quá 30 phút, hoàn lại tồn kho đã giữ và gửi email thông báo cho khách. Đơn COD không bị tự hủy vì shop chủ động xác nhận/hủy.
 - **Tra cứu đơn hàng & Gửi mã OTP (Brevo API)**: Gửi mã xác nhận OTP tức thì qua Email thông qua dịch vụ Brevo HTTP API để tra cứu đơn hàng nhanh chóng mà không cần đăng nhập.
 - **Yêu cầu đổi trả hàng & Hủy yêu cầu (Return/Refund Request)**: Cho phép khách hàng gửi form yêu cầu đổi trả hàng (kèm ảnh bằng chứng & thông tin tài khoản ngân hàng hoàn tiền) hoặc hủy yêu cầu khi đang chờ xử lý (áp dụng cho cả Tài khoản thành viên và Khách tra cứu qua OTP). Chỉ nhận yêu cầu trong **7 ngày kể từ khi giao hàng** (backend chặn và trả cờ `can_return` để frontend ẩn nút; admin được xử lý ngoại lệ); khi hoàn tiền **không hoàn phí vận chuyển**.
@@ -27,7 +27,7 @@ Website thương mại điện tử chuyên bán quần áo và thời trang, t�
 - **Hỗ trợ Đa ngôn ngữ (i18n & DB Localization)**: Chuyển đổi ngôn ngữ hiển thị linh hoạt cho cả giao diện tĩnh lẫn nội dung động trong CSDL.
 - **Tài khoản & Đăng nhập**: Đăng nhập & Đăng ký bảo mật qua JWT Auth (băm mật khẩu `bcryptjs`, yêu cầu mật khẩu tối thiểu 8 ký tự khi đăng ký và đổi mật khẩu), hỗ trợ phân hạng thành viên (Membership) tự động theo tổng chi tiêu và % chiết khấu theo hạng. Luồng **Access Token (15 phút) + Refresh Token (7 ngày)** tự động làm mới phiên ngầm qua Axios interceptor — người dùng không bị đăng xuất đột ngột.
 - **Gợi ý sản phẩm liên quan (Collaborative Filtering)**: Khối "Gợi ý cho bạn" trên **Trang chủ** trả về tối đa 8 sản phẩm dựa trên hành vi tương tác (`view` / `add_to_cart` / `purchase`) của những người dùng tương tự; khách chưa đăng nhập nhận sản phẩm ngẫu nhiên. Hệ thống loại các sản phẩm có tương tác `purchase` đã ghi nhận cho tài khoản. Lưu ý: hiện tương tác `purchase` được ghi nhận ngay khi tạo đơn, nên không đồng nghĩa đơn đã thanh toán thành công. Logic nằm trong `StorefrontController.getRecommendations` và `StorefrontProductService.getRecommendations`.
-- **Tối ưu hiệu năng & SEO cơ bản**: Tối ưu tốc độ tải trang bằng Code-splitting với `React.lazy()` và `Suspense` (chỉ tải trang chủ ban đầu, tách riêng các bundle Admin và trang phụ); quản lý thẻ tiêu đề, mô tả và chia sẻ mạng xã hội (Open Graph) động theo từng sản phẩm/danh mục thông qua `react-helmet-async`.
+- **Tối ưu hiệu năng & SEO cơ bản**: Tối ưu tốc độ tải trang bằng route-based code splitting của **Next.js App Router** (storefront) và **React.lazy() / Suspense** (admin); quản lý thẻ tiêu đề và mô tả qua Next.js `Metadata` API.
 - **Trợ lý AI Chatbot**: Tư vấn, giải đáp thắc mắc khách hàng trực tiếp sử dụng Google Gemini AI API.
 - **Trang Chính sách bán hàng (`/sales-policy`)**: Tổng hợp chính sách giao hàng – đổi trả – thanh toán cùng ưu đãi giảm giá và đặc quyền hội viên VIP.
 - **Trang 404**: Hiển thị trang "Không tìm thấy" thân thiện khi truy cập URL không hợp lệ.
@@ -54,7 +54,7 @@ Website thương mại điện tử chuyên bán quần áo và thời trang, t�
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ CLIENT BROWSER                                                               │
-│ React 19 · TypeScript · Vite · TailwindCSS                                   │
+│ Next.js 16 (Storefront) · Vite 8 (Admin) · React 19 · TypeScript · Tailwind  │
 │                                                                              │
 │ ┌────────────────────┐  ┌────────────────────┐  ┌──────────────────────────┐ │
 │ │   Storefront UI   │  │      Admin UI      │  │     Shared frontend      │ │
@@ -107,12 +107,12 @@ Website thương mại điện tử chuyên bán quần áo và thời trang, t�
 ## Công Nghệ Sử Dụng
 
 - **Frontend**:
-  - **Storefront**: Next.js 16.4.6 (App Router, Turbopack, React 19.1), TailwindCSS 4, Lucide Icons, Socket.io client.
-  - **Admin**: React 19, TypeScript, Vite, TailwindCSS, React Google Charts, Lucide Icons, Socket.io client.
+  - **Storefront**: Next.js 16.4.6 (App Router, Turbopack, React 19.3), TailwindCSS 4, Lucide Icons, Socket.io client.
+  - **Admin**: React 19, TypeScript, Vite 8, TailwindCSS, React Google Charts, Lucide Icons, Socket.io client.
   - **Shared (`@shop/shared`)**: Source-first shared package (API client, context, i18n, common components & utilities).
-- **Backend**: Node.js, TypeScript, **NestJS 12** (`@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express`, `@nestjs/throttler`, `@nestjs/websockets`), Prisma ORM (`schema.prisma`, generated Prisma Client và `PrismaService` dùng Dependency Injection), PostgreSQL (`@prisma/adapter-pg` + `pg` driver), Redis (`ioredis` + in-memory store fallback), JSON Web Token (JWT), `bcryptjs`, Multer, `helmet`, `zod`, `async`, `node-cron`, `socket.io`.
+- **Backend**: Node.js, TypeScript, **NestJS 12** (`@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express`, `@nestjs/throttler`), Prisma ORM (`schema.prisma`, generated Prisma Client và `PrismaService` dùng Dependency Injection), PostgreSQL (`@prisma/adapter-pg` + `pg` driver), Redis (`ioredis` + in-memory fallback qua `RedisService`, sẵn sàng mở rộng; cache runtime hiện dùng `appCache`), JSON Web Token (JWT), `bcryptjs`, Multer, `helmet`, `zod`, `async`, `node-cron`, `socket.io`.
 - **Testing & CI/CD**:
-  - **Backend**: Jest + `@swc/jest` + `jest-mock-extended` + `supertest` (mock toàn bộ — không cần DB thật).
+  - **Backend**: Jest + `@swc/jest` (mock toàn bộ — không cần DB thật).
   - **Frontend**: Vitest.
   - **CI/CD**: GitHub Actions Pipeline.
 - **Dịch vụ tích hợp & AI**:
@@ -139,19 +139,19 @@ clothing-shop-project/
 │   │   ├── main.ts                # NestJS bootstrap trên Express HTTP adapter
 │   │   ├── app.module.ts          # Root module
 │   │   ├── admin/                 # AdminController (54 routes), module và domain services
-│   │   ├── storefront/            # StorefrontController (42 routes), module và domain services
+│   │   ├── storefront/            # StorefrontController (45 routes), module và domain services
 │   │   ├── notification/          # NotificationController (3 routes), module và service
-│   │   ├── redis/                 # RedisModule + RedisService (ioredis + memory fallback)
+│   │   ├── redis/                 # RedisModule + RedisService (ioredis + memory fallback, sẵn sàng mở rộng)
 │   │   ├── common/                # Guards, decorators, exception filter, validation pipe, upload interceptor
 │   │   ├── prisma/                # PrismaModule + PrismaService (DI)
-│   │   ├── socket/                # SocketService + SocketIoAdapter
+│   │   ├── socket/                # SocketService (Socket.io server)
 │   │   ├── services/              # Shared order, inventory, email và automation services
 │   │   ├── payment/               # VNPay và MoMo payment integration helpers
 │   │   ├── utils/                 # Email, shipping, cache, formatters và helpers
 │   │   ├── constants/             # Order status và return policy
 │   │   ├── types/                 # Domain types và Zod schemas
 │   │   ├── public/images/         # Ảnh seed/static, serve tại /public
-│   │   └── __tests__/             # 36 Jest suites: services, payment, pipes, utils, redis, migration, prisma
+│   │   └── __tests__/             # 40 Jest suites: services, guards, payment, pipes, utils, migration, prisma
 │   ├── scripts/                   # check-nestjs-migration.cjs và check-no-any.cjs
 │   ├── uploads/                   # Ảnh upload runtime, không commit file upload
 │   ├── prisma.config.ts
@@ -197,7 +197,10 @@ clothing-shop-project/
 | `EMAIL_USER` | Email người gửi (đã verify trên Brevo Senders) | `your-email@gmail.com` |
 | `BREVO_API_KEY` | API Key kết nối Brevo HTTP API gửi OTP | `your_brevo_api_key` |
 | `GOOGLE_API_KEY` | API Key Google Gemini AI (dùng cho Chatbot / AI) | `your_google_gemini_api_key` |
+| `GEMINI_MODEL` | Tên model Gemini dùng cho Chatbot (tùy chọn) | `gemini-3.6-flash` |
 | `STRICT_ENV_CHECK` | Khi `true`, server dừng khởi động nếu thiếu biến môi trường bắt buộc; production luôn kiểm tra nghiêm ngặt | `false` |
+| `DISABLE_AUTO_CANCEL_JOB` | Đặt `true` để tắt cron job tự hủy đơn online quá hạn 30 phút (tùy chọn) | `false` |
+| `EXPOSE_STACK_TRACES` | Đặt `false` để tắt trả kèm stack trace trong response lỗi ở môi trường `development` (mặc định bật ở `development`, luôn tắt ở `production`) | `false` |
 
 ### 2. Frontend
 
@@ -212,10 +215,6 @@ clothing-shop-project/
 
 | Tên biến | Mô tả | Mẫu giá trị |
 | --- | --- | --- |
-| `VITE_API_URL` | URL gốc của API Backend | `http://localhost:5000/api` |
-| `VITE_IMAGE_URL` | URL gốc phục vụ ảnh tĩnh từ Backend | `http://localhost:5000` |
-
---- | --- | --- |
 | `VITE_API_URL` | URL gốc của API Backend | `http://localhost:5000/api` |
 | `VITE_IMAGE_URL` | URL gốc phục vụ file ảnh tĩnh từ Backend | `http://localhost:5000` |
 
@@ -303,24 +302,17 @@ npm install
   cp admin/.env.example admin/.env
   ```
 
-- Khởi động đồng thời cả Storefront và Admin:
+- Khởi động từng ứng dụng (chạy ở 2 terminal riêng nếu mở cả hai):
   ```bash
-  npm run dev
-  ```
-  - **Storefront (Khách hàng)**: `http://localhost:5173`
-  - **Admin (Quản trị)**: `http://localhost:5174`
-
-- Hoặc khởi động riêng lẻ từng ứng dụng:
-  ```bash
-  npm run dev -w storefront  # Chỉ chạy storefront (Next.js 16)
-  npm run dev -w admin       # Chỉ chạy admin (Vite SPA)
+  npm run dev:storefront  # Storefront (Next.js 16 tại http://localhost:5173, tương đương `npm run dev`)
+  npm run dev:admin       # Admin (Vite 8 tại http://localhost:5174)
   ```
 
 ---
 
 ## Testing
 
-Repository hiện có **36 backend Jest suites** và **17 frontend Vitest suites**, tổng cộng **53 test suites**.
+Repository hiện có **40 backend Jest suites** và **22 frontend Vitest suites**, tổng cộng **62 test suites**.
 
 ### 1. Backend (Jest)
 
@@ -339,12 +331,13 @@ Các nhóm test backend:
 
 | Nhóm | Số suite | Phạm vi |
 |---|---:|---|
-| `services/` | 24 | Unit tests cho NestJS domain services (auth, catalog, order, payment, voucher, promotion, user, return, stats, AI, redis...) |
+| `services/` | 26 | Unit tests cho NestJS domain services (auth, catalog, order, payment, voucher, promotion, user, return, stats, AI, redis...) |
+| `guards/` | 1 | Unit tests cho `GuestOrderAccessGuard` |
 | `pipes/` | 2 | Unit tests cho `ZodValidationPipe` và các validation schema contracts |
-| `utils/` + `payment/` | 8 | Payment signature (MoMo, VNPay), email, environment, PostgreSQL config, return policy và shipping |
+| `utils/` + `payment/` | 9 | Payment signature (MoMo, VNPay), email, environment, PostgreSQL config, URLs, return policy và shipping |
 | `migration/` | 1 | Guardrails kiến trúc NestJS |
 | `prisma/` | 1 | Seed data encoding và database checks |
-| **Tổng** | **36** | Test suites native NestJS trong `backend/src/__tests__/` |
+| **Tổng** | **40** | Test suites native NestJS trong `backend/src/__tests__/` |
 
 ### 2. Frontend (Vitest)
 
@@ -358,7 +351,7 @@ npm run typecheck
 npm run build
 ```
 
-Frontend có 17 test suites bao phủ shipping/order/currency/promotion, i18n và API errors, return requests, checkout/cart pricing, các storefront hooks và AI chat UI. Một số test component/hook dùng React Testing Library và `jsdom`.
+Frontend có 22 test suites (14 ở `@shop/shared`, 1 ở `admin`, 7 ở `storefront`) bao phủ shipping/order/currency/promotion, i18n và API errors, return requests, checkout/cart pricing, bảo vệ route Admin, các storefront hooks và AI chat UI. Một số test component/hook dùng React Testing Library và `jsdom`.
 
 ### 3. CI
 

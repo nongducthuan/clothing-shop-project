@@ -2,8 +2,8 @@
 
 Frontend của đồ án **Clothing Shop** được tổ chức dưới dạng **npm workspace monorepo** gồm 3 packages:
 - **`shared` (`@shop/shared`)**: Thư viện dùng chung core types, contexts (Auth, Language, Theme, Toast), API client, i18n locales và tiện ích.
-- **`storefront`**: Giao diện khách hàng xây dựng trên **Next.js 16.4.6 (App Router, Turbopack, React 19.1, TailwindCSS 4)** chạy tại cổng `5173`.
-- **`admin`**: Bảng điều khiển quản trị xây dựng trên **Vite 7 (React 19.1, React Router 7, React Google Charts, TailwindCSS 4)** chạy tại cổng `5174`.
+- **`storefront`**: Giao diện khách hàng xây dựng trên **Next.js 16.4.6 (App Router, Turbopack, React 19.3, TailwindCSS 4)** chạy tại cổng `5173`.
+- **`admin`**: Bảng điều khiển quản trị xây dựng trên **Vite 8 (React 19, React Router 7, React Google Charts, TailwindCSS 4)** chạy tại cổng `5174`.
 
 Tài liệu toàn diện về toàn bộ hệ thống (kiến trúc, backend, API endpoints, tài khoản test, thẻ sandbox MoMo/VNPay...) xem tại **[README gốc của dự án](../README.md)**.
 
@@ -15,18 +15,24 @@ Tài liệu toàn diện về toàn bộ hệ thống (kiến trúc, backend, AP
 frontend/
 ├── shared/                         # Package @shop/shared
 │   ├── src/
+│   │   ├── components/             # Common & auth UI components
+│   │   ├── constants/              # Tier & shared constants
 │   │   ├── context/                # Auth, Theme, Language, Toast contexts
+│   │   ├── hooks/                  # Shared hooks (useRequiredContext...)
 │   │   ├── locales/                # translations.ts (vi/en), apiMessagePatterns.ts
 │   │   ├── services/               # apiClient (Axios instance), token storage
-│   │   ├── types/                  # Shared data types, API responses, status enums
-│   │   └── utils/                  # Price, shipping, order, return, currency, search helpers
+│   │   ├── types/                  # Shared data types
+│   │   ├── utils/                  # Price, shipping, order, return, currency, search helpers
+│   │   └── config.ts               # Shared runtime config
 │   ├── scripts/                    # check-i18n.cjs
 │   └── package.json
-├── admin/                          # Package admin (Vite 7 SPA · Port 5174)
+├── admin/                          # Package admin (Vite 8 SPA · Port 5174)
 │   ├── src/
 │   │   ├── components/             # Admin layout, sidebar, tables, modals, charts
 │   │   ├── hooks/                  # Admin data management hooks
 │   │   ├── pages/                  # Dashboard, Products, Categories, Orders, Reports, Users...
+│   │   ├── styles/                 # index.css (Tailwind CSS)
+│   │   ├── App.tsx
 │   │   └── main.tsx
 │   ├── vite.config.ts
 │   └── package.json
@@ -34,7 +40,12 @@ frontend/
 │   ├── src/
 │   │   ├── app/                    # App Router routes: layout, page, cart, checkout, profile...
 │   │   ├── components/             # UI components: cart, category, chatbot, checkout, home, layout...
-│   │   └── hooks/                  # Storefront hooks & types
+│   │   ├── context/                # CartProvider, AIChatProvider
+│   │   ├── hooks/                  # Storefront hooks & types
+│   │   ├── lib/                    # Router facade & shared config
+│   │   ├── styles/                 # index.css (Tailwind CSS)
+│   │   ├── test/                   # Vitest setup
+│   │   └── types/                  # Storefront-specific types
 │   ├── next.config.ts
 │   └── package.json
 └── package.json                    # Root npm workspace
@@ -73,7 +84,6 @@ cp admin/.env.example admin/.env
 | --- | --- | --- |
 | `NEXT_PUBLIC_API_URL` | URL gốc của Backend REST API | `http://localhost:5000/api` |
 | `NEXT_PUBLIC_IMAGE_URL` | URL gốc phục vụ file ảnh tĩnh từ Backend | `http://localhost:5000` |
-| `ADMIN_ORIGIN` | Origin của app Admin; storefront proxy `/admin/*` sang đây (chỉ phía server) | `http://localhost:5174` |
 
 #### Biến môi trường Admin (`frontend/admin/.env`)
 
@@ -104,7 +114,7 @@ npm run dev:admin
 | --- | --- |
 | `npm run dev` | Khởi động dev server Storefront (Next.js 16 trên port 5173) |
 | `npm run dev:storefront` | Khởi động dev server Storefront (Next.js 16 trên port 5173) |
-| `npm run dev:admin` | Khởi động dev server Admin (Vite 7 trên port 5174) |
+| `npm run dev:admin` | Khởi động dev server Admin (Vite 8 trên port 5174) |
 | `npm run build` | Build production cho tất cả packages trong workspace |
 | `npm run typecheck` | Kiểm tra TypeScript (`tsc --noEmit`) toàn bộ packages |
 | `npm run lint` | Chạy linter ESLint cho toàn bộ workspace |
@@ -115,7 +125,7 @@ npm run dev:admin
 
 ## Kiểm Thử (Testing)
 
-Frontend sở hữu **17 test suites (101 tests)** chạy với Vitest:
+Frontend sở hữu **22 test suites (117 tests)** chạy với Vitest:
 
 ```bash
 cd frontend
@@ -124,7 +134,7 @@ npm test
 
 ### Phân Bổ Test Suites
 
-1. **Package `@shop/shared` (11 test suites · 84 tests)**:
+1. **Package `@shop/shared` (14 test suites · 95 tests)**:
    - `currencyUtils.test.ts`: Định dạng tiền tệ VND / USD, tỷ giá hiển thị.
    - `translations.test.ts`: Rà soát chống lỗi double-encode (mojibake) và lệch key giữa 2 locale `vi` / `en`.
    - `productSearchUtils.test.ts`: Tìm kiếm, chuẩn hóa ký tự tiếng Việt có dấu/không dấu, lọc đa trường.
@@ -136,16 +146,21 @@ npm test
    - `orderUtils.test.ts`: Xử lý trạng thái đơn hàng, trạng thái thanh toán, quyền đổi trả.
    - `apiErrorUtils.test.ts`: Bóc tách thông điệp lỗi HTTP từ Axios/NestJS.
    - `returnRequestUtils.test.ts`: Helper cho luồng đổi trả và cập nhật optimistic UI.
+   - `redirectUtils.test.ts`: Kiểm tra an toàn URL redirect nội bộ.
+   - `sessionRedirect.test.ts`: Lưu và khôi phục đường dẫn quay lại sau khi đăng nhập.
+   - `apiClient.test.ts`: Interceptor gắn token, refresh token và xử lý lỗi 401.
 
-2. **Package `storefront` (6 test suites · 17 tests)**:
+2. **Package `storefront` (7 test suites · 19 tests)**:
    - `src/hooks/useOrderActions.test.tsx`: Hành động đơn hàng (hủy đơn, nhận hàng, thanh toán lại) cho cả khách vãng lai và thành viên.
    - `src/context/CartProvider.test.tsx`: Giỏ hàng, kiểm soát tồn kho, giới hạn số lượng và phục hồi an toàn từ `localStorage`.
    - `src/components/chatbot/__tests__/AIMessage.test.tsx`: Hiển thị link gợi ý sản phẩm thân thiện trong tin nhắn AI.
    - `src/hooks/useCartPage.test.tsx`: Tương tác giỏ hàng, ưu tiên khuyến mãi, kiểm tra quà tặng.
    - `src/hooks/useCategoryPage.test.tsx`: Chuyển đổi danh mục, reset phân trang tự động.
    - `src/hooks/useProductDetail.test.tsx`: Xử lý biến thể kích thước/màu sắc, tránh giữ ưu đãi cũ khi đổi sản phẩm.
+   - `src/lib/router.test.tsx`: Kiểm tra facade router bọc `next/navigation`.
 
-3. **Package `admin`**: Cấu hình Vitest `--passWithNoTests`.
+3. **Package `admin` (1 test suite · 3 tests)**:
+   - `src/components/auth/ProtectedRoute.test.tsx`: Chuyển hướng người dùng chưa đăng nhập và hiển thị màn hình từ chối truy cập đúng ngôn ngữ cho role khác.
 
 ---
 

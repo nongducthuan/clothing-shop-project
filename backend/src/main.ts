@@ -5,7 +5,6 @@ dotenv.config();
 import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
-import { SocketIoAdapter } from './socket/socket-io.adapter';
 import { SocketService } from './socket/socket.service';
 import { checkCriticalEnv } from './utils/envCheck';
 import { getAllowedFrontendOrigins } from './utils/appUrls';
@@ -22,10 +21,8 @@ async function bootstrap() {
   // Trust proxy for Render deployment
   app.set('trust proxy', 1);
 
-  // Helmet
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
-  // CORS
   const configuredFrontendUrls = getAllowedFrontendOrigins();
 
   const allowedOrigins = [
@@ -68,23 +65,16 @@ async function bootstrap() {
     credentials: true,
   });
 
-  // Static files
   app.useStaticAssets(path.resolve(process.cwd(), 'src/public'), { prefix: '/public' });
   app.useStaticAssets(path.resolve(process.cwd(), 'uploads'), { prefix: '/uploads' });
 
-  // Global exception filter
   app.useGlobalFilters(new AllExceptionsFilter(app.get(HttpAdapterHost)));
 
-  // Global prefix for all API routes
   app.setGlobalPrefix('api');
-
-  // Socket.io adapter & initialization
-  app.useWebSocketAdapter(new SocketIoAdapter(app, corsOriginCallback));
 
   const PORT = process.env.PORT || 5000;
   await app.listen(PORT);
 
-  // Attach socket.io listener to http server
   const socketService = app.get(SocketService);
   socketService.init(app.getHttpServer(), corsOriginCallback);
 

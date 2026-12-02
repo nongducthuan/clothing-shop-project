@@ -1,6 +1,6 @@
 /** Calculate a discounted unit price in whole VND, consistently across API paths. */
 /** Number, numeric string, or Prisma Decimal (coerced via Number()). */
-export type NumericLike = number | string | { toString(): string };
+type NumericLike = number | string | { toString(): string };
 
 export function calculateDiscountedUnitPrice(price: NumericLike, discountPercent: NumericLike = 0): number {
     const normalizedPrice = Number(price);

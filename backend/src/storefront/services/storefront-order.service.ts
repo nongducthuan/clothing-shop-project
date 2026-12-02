@@ -35,7 +35,7 @@ export class StorefrontOrderService {
       payment_method?: string; voucher_id?: string | number;
     },
     user?: JwtPayload,
-    headers: { acceptLanguage?: string; language?: string; forwardedFor?: string; remoteAddress?: string } = {},
+    headers: { acceptLanguage?: string; language?: string; remoteAddress?: string } = {},
   ) {
     try {
       const userId = user?.id || null;

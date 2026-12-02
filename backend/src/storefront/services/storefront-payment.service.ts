@@ -5,7 +5,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import type { OrderStatus, PaymentStatus, Prisma } from '../../generated/prisma/client';
+import type { OrderStatus, Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { changeOrderStatusLogicTx } from '../../services/orderStatusService';
 import { generateVnPayUrl, verifyVnPayReturn } from '../../payment/vnpay';
@@ -18,7 +18,6 @@ import type { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 const CLOSED_ORDER_STATUSES: OrderStatus[] = ['Cancelled', 'Return_Approved'];
 const REPAYABLE_ORDER_STATUSES: OrderStatus[] = ['Pending', 'Confirmed'];
 type PaymentSettlement = 'paid' | 'duplicate' | 'closed' | 'late' | 'not-found' | 'mismatch';
-type PaymentReference = string | number | undefined;
 
 function getOrderIdFromPaymentReference(reference: unknown): number | null {
   if (typeof reference !== 'string' && typeof reference !== 'number') return null;
@@ -257,7 +256,6 @@ export class StorefrontPaymentService {
     body: { new_payment_method?: string },
     user?: JwtPayload,
     guestOrderEmail?: string,
-    forwardedFor?: string,
     remoteAddress?: string,
   ) {
     try {

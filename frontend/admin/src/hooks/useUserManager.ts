@@ -10,7 +10,6 @@ import { pickDefaultMembership, readErrorMessage, type AdminUser } from "./user/
 
 // Giữ export cũ để các component đang import type từ file này không vỡ.
 export type { AdminUser, AdminMembership, UserOrderSummary } from "./user/userTypes";
-export { EMPTY_USER_FORM } from "./user/userTypes";
 
 /**
  * Quản lý người dùng phía Admin. Hook này chỉ ghép các hook con lại:

@@ -109,9 +109,7 @@ export default function UserDetailModal({ detailModal, memberships, onClose }: U
                   {t("admin.membership_tier")}
                 </p>
                 <p className="font-extrabold text-slate-800 dark:text-slate-100 m-0 truncate">
-                  {/* Fallback tạm cho user cũ đang null (chưa chạy migration):
-                      hiển thị "Thường" thay vì "Chưa có hạng". Sau khi DB đã
-                      backfill, user.membership luôn có nên không vào nhánh này. */}
+                  {/* Fallback hiển thị hạng mặc định khi user chưa có membership */}
                   {user?.membership
                     ? getLocalizedText(user.membership as unknown as Record<string, unknown>, "name")
                     : getLocalizedText(

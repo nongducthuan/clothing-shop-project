@@ -1,4 +1,3 @@
-import bcrypt from 'bcryptjs';
 import { AdminUserService } from '../../admin/services/admin-user.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AppError } from '../../utils/AppError';

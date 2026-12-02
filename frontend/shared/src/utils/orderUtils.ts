@@ -1,5 +1,5 @@
 // Nguồn dữ liệu DUY NHẤT cho các enum trạng thái đơn hàng và luật chuyển trạng thái.
-// Khớp với enum trong DB (backend/database/schema.sql - bảng orders):
+// Khớp với enum trong DB (backend/prisma/schema.prisma - model Order):
 // Pending | Confirmed | Shipping | Delivered | Cancelled |
 // Return Requested | Return Rejected | Return Approved
 // Được dùng chung bởi: useOrderManager (nơi giữ state tab/lọc), OrderTable (desktop), OrderCard (mobile).
@@ -18,9 +18,9 @@ export const PAYMENT_OPTIONS = ["Unpaid", "Paid", "Refunded"];
 
 /**
  * Trạng thái đơn mà khách còn được thanh toán lại / đổi phương thức thanh toán.
- * MIRROR của REPAYABLE_ORDER_STATUSES ở backend/src/controllers/customer/paymentController.ts.
+ * MIRROR của REPAYABLE_ORDER_STATUSES ở backend/src/storefront/services/storefront-payment.service.ts.
  */
-export const REPAYABLE_ORDER_STATUSES = ["Pending", "Confirmed"];
+const REPAYABLE_ORDER_STATUSES = ["Pending", "Confirmed"];
 
 /** Hiện nút "Thanh toán" chỉ khi đơn chưa trả tiền VÀ backend sẽ chấp nhận repay. */
 export function canRepayOrder(order: { status?: string | null; payment_status?: string | null }): boolean {
@@ -32,7 +32,7 @@ export function canRepayOrder(order: { status?: string | null; payment_status?: 
  * dạng hiển thị ("Return Requested") và dạng enum DB ("Return_Requested").
  * Sinh tự động từ RETURN_STATUSES → thêm trạng thái mới chỉ phải sửa 1 chỗ.
  */
-export const RETURN_STATUS_VARIANTS: string[] = RETURN_STATUSES.flatMap((status) => [
+const RETURN_STATUS_VARIANTS: string[] = RETURN_STATUSES.flatMap((status) => [
   status,
   status.replace(/\s+/g, "_"),
 ]);
@@ -42,7 +42,7 @@ export const RETURN_STATUS_VARIANTS: string[] = RETURN_STATUSES.flatMap((status)
  * Trạng thái KHÔNG có trong map này (Return Requested/Approved/Rejected...) là trạng thái cuối
  * nên chỉ chính nó được chọn.
  */
-export const ORDER_STATUS_FLOW: Record<string, string[]> = {
+const ORDER_STATUS_FLOW: Record<string, string[]> = {
   Pending: ["Confirmed", "Cancelled"],
   Confirmed: ["Shipping", "Cancelled"],
   Shipping: ["Delivered", "Cancelled"],

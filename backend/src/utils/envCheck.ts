@@ -58,7 +58,7 @@ export function warnMissingCriticalEnv(env: NodeJS.ProcessEnv = process.env): st
   return missing;
 }
 
-export interface RequiredEnvCheckResult {
+interface RequiredEnvCheckResult {
   /** Danh sách biến còn thiếu (rỗng nếu cấu hình đầy đủ). */
   missing: string[];
   /** True khi STRICT_ENV_CHECK=true hoặc chạy ở production. */

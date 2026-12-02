@@ -1,4 +1,4 @@
-export type ReturnSelectedItems = Record<number | string, { selected: boolean; return_quantity: string | number }>;
+type ReturnSelectedItems = Record<number | string, { selected: boolean; return_quantity: string | number }>;
 
 /**
  * Chọn sản phẩm + số lượng trả (dùng chung cho ReturnFormStep và ReturnRequestModal).

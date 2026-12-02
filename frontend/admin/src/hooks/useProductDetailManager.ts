@@ -10,7 +10,6 @@ export interface ColorFormData { color_name: string; color_name_vi: string; colo
 export interface SizeFormData { size: string; stock: number }
 
 export const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "FreeSize", "29", "30", "31", "32"];
-export const API_URL = import.meta.env.VITE_API_URL;
 
 export function useProductInventory(productId: number | string) {
   const { showToast } = useToast();

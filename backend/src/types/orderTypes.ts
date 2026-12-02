@@ -28,10 +28,6 @@ export type OrderItemToSave = {
     promotion_id: number | null;
 };
 
-export type MinimumOrderValueError = Error & {
-    min_order_value: number;
-};
-
 export type FormattableOrder = Prisma.OrderGetPayload<{
     include: {
         return_request: {

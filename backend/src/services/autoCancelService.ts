@@ -6,7 +6,7 @@ import { sendEmail } from '../utils/emailService';
 import { getErrorMessage } from '../utils/errorMessage';
 
 // Unpaid online orders hold inventory after creation; release the reservation after a grace period.
-export const UNPAID_ONLINE_TIMEOUT_MINUTES = 30;
+const UNPAID_ONLINE_TIMEOUT_MINUTES = 30;
 const BATCH_LIMIT = 50;
 
 @Injectable()

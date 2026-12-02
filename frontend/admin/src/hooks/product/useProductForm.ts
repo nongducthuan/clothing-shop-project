@@ -5,7 +5,7 @@ import { useLanguage } from "@shop/shared/context/LanguageContext";
 import { productApi } from "./productApi";
 import type { ProductRecord } from "./useProductList";
 
-export const EMPTY_PRODUCT_FORM = {
+const EMPTY_PRODUCT_FORM = {
   name: "",
   name_vi: "",
   name_en: "",

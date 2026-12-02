@@ -158,13 +158,3 @@ export function useSearchParams(): [URLSearchParams, (params: URLSearchParams | 
 
   return [searchParams, setSearchParams];
 }
-
-// 7. Navigate component
-export function Navigate({ to, replace = true }: { to: string; replace?: boolean }) {
-  const router = useRouter();
-  useEffect(() => {
-    if (replace) router.replace(to);
-    else router.push(to);
-  }, [router, to, replace]);
-  return null;
-}

@@ -70,7 +70,7 @@ describe('StorefrontPaymentService.momoCallback payment settlement', () => {
   });
 });
 
-describe('CustomerPaymentService.momoCallback late callback', () => {
+describe('StorefrontPaymentService.momoCallback late callback', () => {
   it('does not mark a Shipping order Paid and records reconciliation required', async () => {
     const tx = {
       order: {

@@ -1,5 +1,5 @@
 
-export function MoMoIcon({ className = "w-4 h-4" }: { className?: string }) {
+function MoMoIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
       <rect width="100" height="100" rx="22" fill="#A50064" />
@@ -13,7 +13,7 @@ export function MoMoIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
-export function VnPayIcon({ className = "w-4 h-4" }: { className?: string }) {
+function VnPayIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
       <rect width="100" height="100" rx="22" fill="#005BAA" />
@@ -23,7 +23,7 @@ export function VnPayIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
-export function CodIcon({ className = "w-4 h-4" }: { className?: string }) {
+function CodIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <rect x="2" y="5" width="20" height="14" rx="3" fill="#059669" />

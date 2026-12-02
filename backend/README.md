@@ -1,18 +1,18 @@
-# Clothing Shop Backend — NestJS 11
+# Clothing Shop Backend — NestJS 12
 
-Backend của Clothing Shop được xây dựng bằng **NestJS 11**, sử dụng **Express làm HTTP adapter** thông qua `@nestjs/platform-express`. Express chỉ là lớp tiếp nhận HTTP; controller, nghiệp vụ, validation, phân quyền và truy cập dữ liệu thuộc kiến trúc NestJS.
+Backend của Clothing Shop được xây dựng bằng **NestJS 12**, sử dụng **Express làm HTTP adapter** thông qua `@nestjs/platform-express`. Express chỉ là lớp tiếp nhận HTTP; controller, nghiệp vụ, validation, phân quyền và truy cập dữ liệu thuộc kiến trúc NestJS.
 
 ## Kiến trúc hiện tại
 
-- **99 route native NestJS**: `AdminController` 54 route, `StorefrontController` 42 route và `NotificationController` 3 route. Mọi handler gọi method của service được inject qua constructor.
+- **102 route native NestJS**: `AdminController` 54 route, `StorefrontController` 45 route và `NotificationController` 3 route. Mọi handler gọi method của service được inject qua constructor.
 - **Services theo domain**: nghiệp vụ admin, storefront, notification và các service dùng chung được tách khỏi controller.
 - **Database**: PostgreSQL + Prisma 7. Runtime sử dụng `PrismaService` thông qua `PrismaModule` global.
 - **Authentication/authorization**: `JwtAuthGuard`, `OptionalJwtAuthGuard`, `AdminGuard`, `GuestOrderAccessGuard`, `@CurrentUser()` và `@GuestEmail()`.
 - **Validation**: Zod schema qua `ZodValidationPipe`.
 - **Upload**: `FilesInterceptor` + `PersistImagesInterceptor`; file được kiểm tra loại và giới hạn trước khi lưu.
 - **Exception handling**: `AllExceptionsFilter` sử dụng `HttpAdapterHost`.
-- **Caching & Performance**: `RedisService` (`ioredis`) kết nối Redis khi có `REDIS_URL` với cơ chế tự động fallback in-memory store; `appCache` quản lý in-memory cache đồng bộ độc lập.
-- **Realtime**: Socket.IO được quản lý qua `SocketService` và `SocketIoAdapter`.
+- **Caching & Performance**: `appCache` quản lý in-memory cache đồng bộ cho catalog/category; `RedisService` (`ioredis` + cơ chế tự động fallback in-memory store) được cấu hình sẵn trong `RedisModule` để mở rộng cache phân tán khi cần.
+- **Realtime**: Socket.IO được quản lý qua `SocketService`.
 - **Scheduled task**: `AutoCancelService` quản lý vòng đời job tự hủy đơn chưa thanh toán.
 
 ### Cấu trúc thư mục
@@ -32,7 +32,7 @@ backend/
 │   ├── redis/                    # RedisModule, RedisService (ioredis + in-memory fallback)
 │   ├── common/                   # Guards, decorators, filters, pipes, interceptors
 │   ├── prisma/                   # Global PrismaModule và PrismaService
-│   ├── socket/                   # SocketService, SocketModule, SocketIoAdapter
+│   ├── socket/                   # SocketService, SocketModule
 │   ├── services/                 # Order lifecycle, inventory, email/AI automation...
 │   ├── payment/                  # Tích hợp cổng thanh toán VNPay và MoMo
 │   ├── utils/                    # Email, shipping, cache, formatters, helpers
@@ -40,6 +40,7 @@ backend/
 │   ├── types/                    # Domain types và Zod schemas
 │   ├── public/images/            # Ảnh seed/static, phục vụ tại /public
 │   └── __tests__/
+│       ├── guards/                # Unit tests cho NestJS guards
 │       ├── services/              # Unit tests cho NestJS domain services
 │       ├── payment/               # Unit tests cho cổng thanh toán VNPay & MoMo
 │       ├── pipes/                 # Unit tests cho ZodValidationPipe & schemas
@@ -102,11 +103,14 @@ Các tên biến và giá trị mẫu đầy đủ nằm trong [`.env.example`](
 | `BACKEND_URL` | URL backend public dùng cho callback/webhook |
 | `JWT_SECRET` | Ký access token và xác thực request |
 | `JWT_REFRESH_SECRET` | Ký refresh token |
-| `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY` | Cấu hình MoMo |
+| `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY`, `MOMO_API_HOST` | Cấu hình MoMo (host mặc định `test-payment.momo.vn`) |
 | `VNP_TMNCODE`, `VNP_HASHSECRET`, `VNP_URL`, `VNP_RETURNURL` | Cấu hình VNPay |
 | `EMAIL_USER`, `BREVO_API_KEY` | Gửi email giao dịch/OTP qua Brevo |
 | `GOOGLE_API_KEY` | Google Gemini chatbot |
+| `GEMINI_MODEL` | Tên model Gemini cho chatbot (tùy chọn, mặc định `gemini-3.6-flash`) |
 | `STRICT_ENV_CHECK` | Bật kiểm tra fail-fast các biến quan trọng khi khởi động |
+| `DISABLE_AUTO_CANCEL_JOB` | Đặt `true` để tắt cron job tự hủy đơn online quá hạn (tùy chọn) |
+| `EXPOSE_STACK_TRACES` | Đặt `false` để tắt trả kèm stack trace trong response lỗi ở môi trường `development` (luôn tắt ở `production`) |
 
 Không commit `.env`, secret, API key hay dữ liệu upload.
 
@@ -114,19 +118,23 @@ Không commit `.env`, secret, API key hay dữ liệu upload.
 
 | Lệnh | Mục đích |
 |---|---|
+| `npm run dev` | Chạy NestJS ở chế độ watch (tương đương `start:dev`) |
 | `npm run start:dev` | Chạy NestJS ở chế độ watch |
+| `npm run start:debug` | Chạy NestJS ở chế độ debug + watch |
 | `npm run build` | Build production bằng Nest CLI |
 | `npm run start:prod` | Chạy bundle đã build (`dist/main.js`) |
-| `npm run start` | Chạy entrypoint TypeScript bằng `tsx` |
+| `npm run start` | Chạy bundle đã build (`dist/main.js`) |
+| `npm run postinstall` | Tự động chạy `prisma generate` sau khi cài package |
 | `npm run db:generate` | Generate Prisma Client |
 | `npm run db:push` | Đồng bộ schema vào database hiện tại |
 | `npm run db:studio` | Mở Prisma Studio |
 | `npm run seed` | Reset và nạp dữ liệu demo |
 | `npm test -- --runInBand` | Chạy Jest tests |
+| `npm run test:ci` | Chạy Jest tests cho CI (`--runInBand --silent`) |
 | `npm run test:coverage` | Chạy Jest với coverage |
 | `npm run typecheck` | Type-check phần production build |
 | `npm run check:no-any` | Kiểm tra `any` tường minh theo quy tắc repo |
-| `npm run check:nestjs-migration` | Kiểm tra 99 route/service và guardrails kiến trúc |
+| `npm run check:nestjs-migration` | Kiểm tra 102 route/service và guardrails kiến trúc |
 
 ## Kiểm thử và phạm vi xác minh
 

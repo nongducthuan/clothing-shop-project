@@ -40,7 +40,7 @@ function getVnPayDateFormat(date: Date): string {
     return `${year}${month}${day}${hours}${minutes}${seconds}`;
 }
 
-export interface CreateVnPayUrlParams {
+interface CreateVnPayUrlParams {
     orderId: string | number;
     amount: number;
     orderInfo: string;
@@ -85,7 +85,7 @@ export function generateVnPayUrl(params: CreateVnPayUrlParams): string {
     return `${vnpUrl}?${qs.stringify(vnp_Params, { encode: false })}`;
 }
 
-export interface VerifyVnPayResult {
+interface VerifyVnPayResult {
     isSuccess: boolean;
     isValidSignature: boolean;
     responseCode: string;
@@ -95,7 +95,7 @@ export interface VerifyVnPayResult {
      * Amount as returned by VNPay (multiplied by 100).
      * VNPay represents amounts in units of 1/100 VND, so this value
      * must be compared against `order.total_price * 100`, NOT the raw total.
-     * See isExpectedPayment() in CustomerPaymentService for the comparison.
+     * See isExpectedPayment() in StorefrontPaymentService for the comparison.
      */
     amount: number;
 }

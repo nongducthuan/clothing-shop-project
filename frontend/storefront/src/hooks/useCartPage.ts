@@ -4,7 +4,6 @@ import { AuthContext } from "@shop/shared/context/AuthContext";
 import { useLanguage } from "@shop/shared/context/LanguageContext";
 import { formatCurrency } from "@shop/shared/utils/currencyUtils";
 import { extractApiErrorMessage, buildMinOrderValueMessage, type ApiErrorPayload } from "@shop/shared/utils/apiErrorUtils";
-import { calculateShippingFee } from "@shop/shared/utils/shippingUtils";
 import { calculateMembershipDiscount, getDiscountableSubtotal } from "@shop/shared/utils/checkoutPricing";
 import API from "@shop/shared/services/apiClient";
 import { getImageUrl } from "@shop/shared/utils/imageUtils";
@@ -154,7 +153,7 @@ export function useCartPage() {
     };
 
     void refreshCartItems().catch((error) => console.error("Cart refresh failed", error));
-  }, [cart.length, setCart]);
+  }, [cart, setCart]);
 
   // Logic: Calculate earned gifts grouped by Product ID with chosen/default variants
   const earnedGifts = useMemo(() => {

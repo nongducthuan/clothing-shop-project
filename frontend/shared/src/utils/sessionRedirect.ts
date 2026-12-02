@@ -3,7 +3,7 @@ import { buildLoginPath } from "./redirectUtils";
 
 /**
  * Full-page (window.location) redirect target for the login page of the *current* app.
- * Needed because the app may be mounted under a sub-path (e.g. admin at "/admin"),
+ * Needed because the app may be mounted under a sub-path (e.g. "/admin"),
  * while window.location works with absolute paths and ignores the router basename.
  */
 export function getHardLoginUrl(currentLocation?: { pathname: string; search: string; hash: string }): string {

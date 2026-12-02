@@ -1,16 +1,16 @@
 import type { BuyXGetYPromotion, Order, OrderItem } from '../generated/prisma/client';
 
-export type ReturnOrderItem = Pick<OrderItem, 'id' | 'product_id' | 'quantity' | 'price' | 'payable_amount' | 'is_gift'> & {
+type ReturnOrderItem = Pick<OrderItem, 'id' | 'product_id' | 'quantity' | 'price' | 'payable_amount' | 'is_gift'> & {
     promotion?: (Pick<BuyXGetYPromotion, 'buy_product_id'> & Partial<Pick<BuyXGetYPromotion, 'id' | 'buy_quantity' | 'gift_quantity'>>) | null;
 };
 
-export type ReturnOrder = Pick<Order, 'total_price' | 'shipping_fee'> & {
+type ReturnOrder = Pick<Order, 'total_price' | 'shipping_fee'> & {
     items: ReturnOrderItem[];
 };
 
-export type RequestedReturnItem = { order_item_id: number; return_quantity: number };
+type RequestedReturnItem = { order_item_id: number; return_quantity: number };
 
-export type ParsedBankInfo = { name: string; acc: string; owner: string };
+type ParsedBankInfo = { name: string; acc: string; owner: string };
 
 type BankRecord = Record<string, unknown>;
 

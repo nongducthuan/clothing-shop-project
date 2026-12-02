@@ -1,7 +1,6 @@
 /**
  * Application cache store.
- * Supports synchronous in-memory access for fast lookups and backward compatibility,
- * with zero external dependency (replacing legacy node-cache).
+ * Supports synchronous in-memory access for fast lookups with zero external dependency.
  */
 
 interface CacheItem<T = unknown> {
@@ -41,40 +40,6 @@ class MemoryCacheStore {
       this.store.delete(key);
     }
   }
-
-  keys(): string[] {
-    const now = Date.now();
-    const activeKeys: string[] = [];
-    for (const [key, item] of this.store.entries()) {
-      if (now <= item.expiresAt) {
-        activeKeys.push(key);
-      } else {
-        this.store.delete(key);
-      }
-    }
-    return activeKeys;
-  }
-
-  flushAll(): void {
-    this.store.clear();
-  }
 }
 
 export const appCache = new MemoryCacheStore(300);
-
-/**
- * Invalidate cache entries by key prefix.
- * Call this after admin creates/updates/deletes products, sales, vouchers, etc.
- * Example: invalidateCacheByPrefix('products') clears all product-related cache.
- */
-export function invalidateCacheByPrefix(prefix: string): void {
-  const keys = appCache.keys().filter((key: string) => key.startsWith(prefix));
-  if (keys.length > 0) {
-    appCache.del(keys);
-  }
-}
-
-/** Flush the entire cache. Use sparingly. */
-export function invalidateAllCache(): void {
-  appCache.flushAll();
-}

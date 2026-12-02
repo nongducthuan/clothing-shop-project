@@ -2,7 +2,7 @@ import https from 'https';
 import crypto from 'crypto';
 import { getStorefrontUrl } from '../utils/appUrls';
 
-export interface MomoPayResponse {
+interface MomoPayResponse {
     partnerCode?: string;
     orderId?: string;
     requestId?: string;

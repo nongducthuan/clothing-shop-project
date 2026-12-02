@@ -29,7 +29,7 @@ export interface AllocatableItem {
     is_gift?: boolean;
 }
 
-export interface AllocationOptions {
+interface AllocationOptions {
     /** Tổng tiền giảm giá từ hạng thành viên (Membership) */
     membershipDiscount: number;
     /** Tổng tiền giảm giá từ Voucher */
@@ -42,7 +42,7 @@ export interface AllocationOptions {
     blockedProductIds?: Set<number>;
 }
 
-export interface ItemAllocation {
+interface ItemAllocation {
     discount_amount: number;
     payable_amount: number;
 }

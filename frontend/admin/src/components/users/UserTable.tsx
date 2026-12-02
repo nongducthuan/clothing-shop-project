@@ -170,8 +170,7 @@ export default function UserTable({
                           {getLocalizedText(user.membership as unknown as Record<string, unknown>, "name")}
                         </span>
                       ) : (
-                        /* Fallback tạm cho user cũ đang null (chưa chạy migration):
-                           hiển thị "Thường" thay vì "Chưa có hạng". */
+                        /* Fallback hiển thị hạng mặc định khi user chưa có membership */
                         <span className="font-bold text-slate-700 dark:text-slate-200">
                           {(() => {
                             const normal = memberships.find((m) => Number(m.min_spending) === 0) || memberships[0];

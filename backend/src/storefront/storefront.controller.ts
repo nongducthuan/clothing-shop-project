@@ -74,7 +74,7 @@ export class StorefrontController {
     return this.storefrontAuthService.login(body, 'storefront');
   }
 
-  // Cổng đăng nhập riêng cho trang admin (loom-admin-vn.vercel.app). Chỉ role 'admin' đăng nhập được.
+  // Cổng đăng nhập riêng cho trang admin. Chỉ role 'admin' đăng nhập được.
   @Throttle({ default: { limit: 5, ttl: 15 * 60 * 1000 } })
   @Post('auth/admin/login')
   @HttpCode(200)
@@ -199,10 +199,9 @@ export class StorefrontController {
     @CurrentUser() user?: import('../common/interfaces/jwt-payload.interface').JwtPayload,
     @Headers('accept-language') acceptLanguage?: string,
     @Headers('language') language?: string,
-    @Headers('x-forwarded-for') forwardedFor?: string,
     @Ip() ip?: string,
   ) {
-    return this.storefrontOrderService.createOrder(body, user, { acceptLanguage, language, forwardedFor, remoteAddress: ip });
+    return this.storefrontOrderService.createOrder(body, user, { acceptLanguage, language, remoteAddress: ip });
   }
 
   @UseGuards(JwtAuthGuard)
@@ -226,8 +225,8 @@ export class StorefrontController {
   @UseGuards(OptionalJwtAuthGuard, GuestOrderAccessGuard)
   @Post('orders/:id/repay')
   @HttpCode(200)
-  repayMoMoController(@Param('id') id: string, @Body() body: { new_payment_method?: string }, @CurrentUser() user?: import('../common/interfaces/jwt-payload.interface').JwtPayload, @GuestEmail() guestEmail?: string, @Headers('x-forwarded-for') forwardedFor?: string, @Ip() ip?: string) {
-    return this.storefrontPaymentService.repayMoMo(id, body, user, guestEmail, forwardedFor, ip);
+  repayMoMoController(@Param('id') id: string, @Body() body: { new_payment_method?: string }, @CurrentUser() user?: import('../common/interfaces/jwt-payload.interface').JwtPayload, @GuestEmail() guestEmail?: string, @Ip() ip?: string) {
+    return this.storefrontPaymentService.repayMoMo(id, body, user, guestEmail, ip);
   }
 
   // OrderOwnerGuard runs before the upload interceptors so strangers can't make the server write files.

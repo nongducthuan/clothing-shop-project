@@ -8,7 +8,7 @@ COPY package*.json prisma.config.ts ./
 COPY prisma ./prisma
 
 # Install all dependencies (including devDependencies for build and prisma)
-RUN npm ci
+RUN npm ci --legacy-peer-deps
 
 # Copy source code and configuration files
 COPY . .
@@ -29,12 +29,12 @@ COPY package*.json prisma.config.ts ./
 COPY prisma ./prisma
 
 # Install production dependencies only
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev --legacy-peer-deps && npm cache clean --force
 
-# Copy compiled files and generated prisma client from builder
+# Copy compiled files, static assets, and generated prisma client from builder
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/src/generated ./src/generated
-COPY --from=builder /app/scripts ./scripts
+COPY --from=builder /app/src/public ./src/public
 
 # Ensure uploads directory exists
 RUN mkdir -p uploads

@@ -104,7 +104,7 @@ async function reserveVoucherUse(tx: TxClient, voucherId: number): Promise<void>
 // opts.partial: khi approve đổi trả 1 phần — chỉ hoàn kho + trừ tiền đúng các item
 // được trả (returnItems: [{size_id, return_quantity}], refundAmount), thay vì toàn bộ đơn.
 // approveReturn PHẢI đi qua đường này để kho/doanh thu/spending chỉ có 1 nơi tính.
-export type StatusLogicOpts = {
+type StatusLogicOpts = {
     isUndo?: boolean;
     skipFinancial?: boolean;
     skipStock?: boolean;
@@ -190,7 +190,6 @@ export const changeOrderStatusLogicTx = async (
 
         const { deliveredAtUpdate } = await updateOrderFinancials(tx, order, oldEnum, normalizedStatus, opts);
 
-        // 3. Update Order
         const updateData: Prisma.OrderUpdateManyMutationInput = { status: normalizedStatus as OrderStatus };
         if (deliveredAtUpdate) updateData.delivered_at = deliveredAtUpdate;
 
@@ -275,8 +274,7 @@ export const updateOrderStatusByAdmin = async (
     // Undo có kiểm soát: bấm nhầm/đổi ý — chỉ 3 cặp chính xác được quay lại
     // (Delivered→Shipping, Cancelled→Pending, Return_Rejected→Return_Requested).
     // Mỗi cặp có hậu quả đảo chiều đã được xử lý đối xứng trong changeOrderStatusLogic;
-    // Return_Rejected→Return_Requested cần skipFinancial vì reject chưa hề trừ doanh thu
-    // (giữ luôn nhánh cũ →Delivered cho dữ liệu đã hoàn tác bằng phiên bản trước).
+    // Return_Rejected→Return_Requested cần skipFinancial vì reject chưa hề trừ doanh thu.
     const oldEnum = STATUS_DISPLAY_TO_ENUM[order.status] ?? order.status;
     const isUndo = isUndoTransition(oldEnum, normalizedStatus);
     const skipFinancial =
