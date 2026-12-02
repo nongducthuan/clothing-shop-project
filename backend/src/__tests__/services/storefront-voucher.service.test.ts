@@ -231,4 +231,27 @@ describe('StorefrontVoucherService.applyVoucher', () => {
       cartItems: [{ product_id: 1, quantity: 1 }],
     })).rejects.toThrow(BadRequestException);
   });
+
+  it('ignores cart items with non-positive or non-integer quantities', async () => {
+    prismaMock.voucher.findUnique.mockResolvedValueOnce(baseVoucher);
+    prismaMock.product.findMany.mockResolvedValueOnce([{ id: 1, price: 200000, category_id: 10 }]);
+
+    const result = await service.applyVoucher({
+      code: 'SAVE10',
+      orderTotal: 200000,
+      cartItems: [
+        { product_id: 1, quantity: 1 },
+        { product_id: 2, quantity: -5 },
+        { product_id: 2, quantity: 0 },
+      ],
+    });
+
+    expect(result).toMatchObject({
+      success: true,
+      data: expect.objectContaining({
+        discount_amount: 20000,
+        final_total: 180000,
+      }),
+    });
+  });
 });

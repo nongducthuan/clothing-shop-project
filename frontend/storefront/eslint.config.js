@@ -1,7 +1,6 @@
 import js from "@eslint/js";
 import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
-import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "@typescript-eslint/eslint-plugin";
 import tsParser from "@typescript-eslint/parser";
 import { defineConfig, globalIgnores } from "eslint/config";
@@ -14,7 +13,6 @@ export default defineConfig([
     extends: [
       js.configs.recommended,
       reactHooks.configs["recommended-latest"],
-      reactRefresh.configs.vite,
     ],
     languageOptions: {
       ecmaVersion: 2020,
@@ -35,7 +33,6 @@ export default defineConfig([
     plugins: {
       "@typescript-eslint": tseslint,
       "react-hooks": reactHooks,
-      "react-refresh": reactRefresh,
     },
     languageOptions: {
       parser: tsParser,
@@ -52,15 +49,6 @@ export default defineConfig([
       "@typescript-eslint/no-unused-vars": ["warn", { varsIgnorePattern: "^[A-Z_]" }],
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "warn",
-      "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
-    },
-  },
-  // Next.js: page/layout được export `metadata`, `generateMetadata`... và lib/router.tsx
-  // export cả hook lẫn component, nên rule Fast Refresh của Vite không áp dụng.
-  {
-    files: ["src/app/**/*.{ts,tsx}", "src/lib/**/*.{ts,tsx}"],
-    rules: {
-      "react-refresh/only-export-components": "off",
     },
   },
 ]);

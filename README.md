@@ -165,7 +165,10 @@ clothing-shop-project/
     ├── storefront/                # Package storefront: Next.js 16.4.6 App Router chạy port 5173
     │   ├── src/app/               # App Router pages & layouts
     │   ├── src/components/        # Storefront UI components (cart, category, chatbot, checkout, home, layout...)
+    │   ├── src/context/           # CartProvider, AIChatProvider
     │   ├── src/hooks/             # Storefront hooks & types
+    │   ├── src/lib/               # Router adapter & shared config
+    │   ├── src/styles/            # Global CSS / Tailwind styles
     │   └── next.config.ts
     └── package.json               # Root npm workspace quản lý 3 packages
 ```

@@ -36,6 +36,8 @@ export class StorefrontPromotionService {
           start_date: { lte: now },
           end_date: { gte: now },
           OR: [{ total_gift_limit: null }, { total_gift_limit: { gt: 0 } }],
+          buy_product: { is_active: true, category: { is_active: true } },
+          gift_product: { is_active: true, category: { is_active: true } },
         },
         orderBy: [{ priority: 'desc' }, { id: 'asc' }],
       });
@@ -53,7 +55,14 @@ export class StorefrontPromotionService {
       if (!cartItems.length) throw new BadRequestException({ success: false, message: 'Empty Cart' });
       const now = new Date();
       const promotions = await this.prisma.buyXGetYPromotion.findMany({
-        where: { is_active: true, status: 'active', start_date: { lte: now }, end_date: { gte: now } },
+        where: {
+          is_active: true,
+          status: 'active',
+          start_date: { lte: now },
+          end_date: { gte: now },
+          buy_product: { is_active: true, category: { is_active: true } },
+          gift_product: { is_active: true, category: { is_active: true } },
+        },
         orderBy: [{ priority: 'desc' }, { id: 'asc' }],
       });
       const activePromos = promotions.filter((promotion) => promotion.total_gift_limit === null || promotion.total_gifts_issued < promotion.total_gift_limit);
@@ -81,7 +90,10 @@ export class StorefrontPromotionService {
         let inventory = inventoryByProduct.get(promo.gift_product_id);
         if (!inventory) {
           const productColors = await this.prisma.productColor.findMany({
-            where: { product_id: promo.gift_product_id },
+            where: {
+              product_id: promo.gift_product_id,
+              product: { is_active: true, category: { is_active: true } },
+            },
             include: { sizes: true },
           });
           const allSizes = productColors.flatMap((color) => color.sizes);

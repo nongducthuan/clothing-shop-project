@@ -51,6 +51,7 @@ export class StorefrontOrderService {
         throw new BadRequestException({ message: 'Invalid payment method. Allowed values: cod, momo, vnpay.' });
       }
 
+      const customerName = String(name || user?.name || '').trim() || 'Khách hàng';
       let orderId = 0;
       let finalTotal = 0;
       await this.prisma.$transaction(async (tx) => {
@@ -75,11 +76,12 @@ export class StorefrontOrderService {
         const serverShippingFee = calculateShippingFee(province, totalQty, finalTotal);
         if (serverShippingFee === null) throw new OrderCreationError(400, 'Unable to calculate shipping fee: province is missing.');
         finalTotal = Math.max(0, toVnd(finalTotal + serverShippingFee));
+        const isZeroAmountOnline = finalTotal === 0 && (normalizedPaymentMethod === 'momo' || normalizedPaymentMethod === 'vnpay');
         const newOrder = await tx.order.create({
           data: {
             user_id: userId,
             voucher_id: voucher_id ? Number(voucher_id) : null,
-            name: name || user?.name || 'Khách hàng',
+            name: customerName,
             email: orderEmail,
             phone: phone || '',
             address,
@@ -88,6 +90,7 @@ export class StorefrontOrderService {
             membership_discount: totalMembershipDiscount,
             voucher_discount: totalVoucherDiscount,
             payment_method: normalizedPaymentMethod as PaymentMethod,
+            ...(isZeroAmountOnline ? { status: 'Confirmed', payment_status: 'Paid' } : {}),
             items: { create: itemsToSave },
           },
         });
@@ -111,11 +114,15 @@ export class StorefrontOrderService {
         emailLang,
       );
       try {
-        await this.socketService.sendNotification(null, 'Đơn hàng mới', `Khách hàng ${name} vừa đặt đơn hàng #${orderId}`, 'New Order', `Customer ${name} just placed order #${orderId}`, 'new_order', { orderId, total: finalTotal, customerName: name });
+        await this.socketService.sendNotification(null, 'Đơn hàng mới', `Khách hàng ${customerName} vừa đặt đơn hàng #${orderId}`, 'New Order', `Customer ${customerName} just placed order #${orderId}`, 'new_order', { orderId, total: finalTotal, customerName });
       } catch (error) {
         console.error('Socket emit error:', error);
       }
       if (userId) items.forEach((item) => void recordInteraction(userId, Number(item.product_id), 'purchase', this.prisma));
+
+      if (finalTotal === 0 && (normalizedPaymentMethod === 'momo' || normalizedPaymentMethod === 'vnpay')) {
+        return { message: 'Order placed successfully!', orderId, total: finalTotal, payUrl: null, guestOrderAccessToken };
+      }
 
       if (normalizedPaymentMethod === 'momo') {
         try {

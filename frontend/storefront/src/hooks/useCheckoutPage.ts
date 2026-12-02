@@ -10,10 +10,11 @@ import {
   calculateShippingFee,
   FREE_SHIPPING_THRESHOLD,
 } from "@shop/shared/utils/shippingUtils";
-import { calculateMembershipDiscount } from "@shop/shared/utils/checkoutPricing";
+import { calculateMembershipDiscount, getDiscountableSubtotal } from "@shop/shared/utils/checkoutPricing";
 import { formatCurrency } from "@shop/shared/utils/currencyUtils";
 import { extractApiErrorMessage, buildMinOrderValueMessage } from "@shop/shared/utils/apiErrorUtils";
 import { useRequiredContext } from "@shop/shared/hooks/useRequiredContext";
+import { useCartRefresh } from "./useCartRefresh";
 import type { CartItem } from "@shop/shared/types";
 
 export interface CheckoutGift {
@@ -46,6 +47,18 @@ interface CheckoutRouteState {
   appliedVoucher?: { id: number; discount_amount: number; code?: string } | null;
   earnedGifts?: CheckoutGift[];
 }
+
+const CHECKOUT_STATE_KEY = "clothing-checkout-state";
+
+const readSavedCheckoutState = (): CheckoutRouteState | null => {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(CHECKOUT_STATE_KEY);
+    return raw ? (JSON.parse(raw) as CheckoutRouteState) : null;
+  } catch {
+    return null;
+  }
+};
 
 const useGeolocation = () => {
   const [isLocating, setIsLocating] = useState(false);
@@ -118,7 +131,8 @@ const useGeolocation = () => {
 export function useCheckoutPage() {
   const navigate = useNavigate();
   const routeLocation = useLocation();
-  const { cart, clearCart } = useRequiredContext(CartContext, 'CartContext');
+  const { cart, setCart, clearCart } = useRequiredContext(CartContext, 'CartContext');
+  useCartRefresh(cart, setCart);
   const { user, discount, tier } = useRequiredContext(AuthContext, 'AuthContext');
   const { t, language, translateApiMessage } = useLanguage();
   const { fetchCurrentLocation, isLocating, locationError } = useGeolocation();
@@ -138,11 +152,28 @@ export function useCheckoutPage() {
   }, []);
 
   const routeState = routeLocation.state as CheckoutRouteState | null;
-  const appliedVoucher = routeState?.appliedVoucher ?? null;
-  const earnedGifts = useMemo(
-    () => routeState?.earnedGifts ?? [],
-    [routeState]
+  const savedCheckoutState = useMemo(() => readSavedCheckoutState(), []);
+  const [appliedVoucher, setAppliedVoucher] = useState<CheckoutRouteState["appliedVoucher"]>(
+    () => routeState?.appliedVoucher ?? savedCheckoutState?.appliedVoucher ?? null
   );
+  const earnedGifts = useMemo(
+    () => routeState?.earnedGifts ?? savedCheckoutState?.earnedGifts ?? [],
+    [routeState, savedCheckoutState]
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (routeState) {
+      setAppliedVoucher(routeState.appliedVoucher ?? null);
+    }
+  }, [routeState]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      sessionStorage.setItem(CHECKOUT_STATE_KEY, JSON.stringify({ appliedVoucher, earnedGifts }));
+    } catch { /* Storage may be unavailable. */ }
+  }, [appliedVoucher, earnedGifts]);
 
   useEffect(() => {
     earnedGifts.forEach((gift) => {
@@ -165,14 +196,45 @@ export function useCheckoutPage() {
     cart.reduce((sum, item) => sum + Number(item.price) * (item.quantity ?? 1), 0),
   [cart]);
 
-  const blockedDiscountProductIds = new Set(
+  const blockedDiscountProductIds = useMemo(() => new Set(
     earnedGifts
       .filter(gift => gift.promo?.is_stackable === false)
       .map(gift => Number(gift.promo?.buy_product_id))
-  );
+  ), [earnedGifts]);
   const membershipDiscount = user
     ? calculateMembershipDiscount(cart, discount, blockedDiscountProductIds)
     : 0;
+
+  const appliedVoucherCode = appliedVoucher?.code;
+  useEffect(() => {
+    if (!appliedVoucherCode || cart.length === 0) return;
+    let cancelled = false;
+    API.post("/vouchers/apply", {
+      code: appliedVoucherCode,
+      orderTotal: subtotal - membershipDiscount,
+      subtotal,
+      membershipDiscountableSubtotal: getDiscountableSubtotal(cart, blockedDiscountProductIds),
+      cartItems: cart.map(item => ({
+        ...item,
+        block_other_discounts: blockedDiscountProductIds.has(Number(item.id)),
+      })),
+    })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.data?.success && res.data?.data) {
+          setAppliedVoucher(res.data.data);
+        } else {
+          setAppliedVoucher(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        const payload = (error as { response?: { data?: unknown } }).response?.data;
+        if (payload) setAppliedVoucher(null);
+      });
+    return () => { cancelled = true; };
+  }, [appliedVoucherCode, subtotal, membershipDiscount, cart, blockedDiscountProductIds]);
+
   const voucherDiscount = appliedVoucher ? Number(appliedVoucher.discount_amount) : 0;
   const subtotalAfterDiscount = Math.max(0, subtotal - membershipDiscount - voucherDiscount);
 
@@ -304,9 +366,11 @@ export function useCheckoutPage() {
       if (res.data.payUrl) {
         setIsStatusSuccess(true);
         setStatusMessage(t("checkout.redirecting", "Redirecting to payment gateway..."));
+        try { sessionStorage.removeItem(CHECKOUT_STATE_KEY); } catch { /* Storage may be unavailable. */ }
         clearCart(); // Clear cart synchronously in localStorage before external redirect
         window.location.href = res.data.payUrl;
       } else {
+        try { sessionStorage.removeItem(CHECKOUT_STATE_KEY); } catch { /* Storage may be unavailable. */ }
         clearCart();
         setIsStatusSuccess(true);
         setStatusMessage(t("checkout.success", "Order placed successfully!"));

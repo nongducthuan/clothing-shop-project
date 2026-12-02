@@ -14,7 +14,12 @@ const postMock = API.post as unknown as ReturnType<typeof vi.fn>;
 
 function CartHarness() {
   const { state } = useCartPage();
-  return <span data-testid="gift-promotions">{state.earnedGifts.map(gift => `${gift.promoId}:${gift.quantity}`).join(',')}</span>;
+  return (
+    <div>
+      <span data-testid="gift-promotions">{state.earnedGifts.map(gift => `${gift.promoId}:${gift.quantity}`).join(',')}</span>
+      <span data-testid="has-unavailable">{String(state.hasUnavailableItems)}</span>
+    </div>
+  );
 }
 
 const firstPromotion = {
@@ -101,5 +106,32 @@ describe('useCartPage promotion stacking and gift inventory', () => {
     );
 
     await waitFor(() => expect(screen.getByTestId('gift-promotions').textContent).toBe('10:3,11:1'));
+  });
+
+  it('does not mark a product without sizes as unavailable during cart refresh', async () => {
+    localStorage.setItem('clothing-cart', JSON.stringify([{
+      cartItemId: 'no-size-line', id: 40, name: 'Accessory', price: 100000,
+      quantity: 1, color_id: null, size_id: null,
+    }]));
+    getMock.mockImplementation(async (url: string) => {
+      if (url === '/promotions') return { data: [] };
+      if (url === '/products/40/options') {
+        return { data: { colors: [] } };
+      }
+      return { data: [] };
+    });
+
+    render(
+      <LanguageProvider>
+        <AuthProvider>
+          <CartProvider>
+            <CartHarness />
+          </CartProvider>
+        </AuthProvider>
+      </LanguageProvider>,
+    );
+
+    await waitFor(() => expect(getMock).toHaveBeenCalledWith('/products/40/options'));
+    expect(screen.getByTestId('has-unavailable').textContent).toBe('false');
   });
 });

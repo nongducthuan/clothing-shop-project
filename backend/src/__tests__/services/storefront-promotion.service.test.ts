@@ -99,4 +99,15 @@ describe('StorefrontPromotionService.calculateCart – shared stock for gift pro
 
     expect(prismaMock.buyXGetYPromotion.findMany).not.toHaveBeenCalled();
   });
+
+  it('filters active promotions by active buy/gift products and categories', async () => {
+    await service.getActivePromotions();
+
+    expect(prismaMock.buyXGetYPromotion.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        buy_product: { is_active: true, category: { is_active: true } },
+        gift_product: { is_active: true, category: { is_active: true } },
+      }),
+    }));
+  });
 });

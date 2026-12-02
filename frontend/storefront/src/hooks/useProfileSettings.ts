@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AuthContext } from "@shop/shared/context/AuthContext";
 import API from "@shop/shared/services/apiClient";
 import { useToast } from "@shop/shared/context/ToastContext";
@@ -13,6 +13,18 @@ export function useProfileSettings() {
   const { user, refreshUser } = useRequiredContext(AuthContext, 'AuthContext');
 
   const [phone, setPhone] = useState(user?.phone || "");
+  const hasEditedPhoneRef = useRef(false);
+
+  useEffect(() => {
+    if (!hasEditedPhoneRef.current && user?.phone !== undefined) {
+      setPhone(user.phone || "");
+    }
+  }, [user?.phone]);
+
+  const handleSetPhone = (value: string) => {
+    hasEditedPhoneRef.current = true;
+    setPhone(value);
+  };
 
   const updateProfile = async () => {
     try {
@@ -91,7 +103,7 @@ export function useProfileSettings() {
   };
 
   return {
-    phone, setPhone, updateProfile,
+    phone, setPhone: handleSetPhone, updateProfile,
     currentPassword, newPassword, confirmPassword, isChangingPassword,
     setCurrentPassword, setNewPassword, setConfirmPassword, changePassword,
   };

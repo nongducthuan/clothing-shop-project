@@ -121,10 +121,10 @@ export class AdminSaleService {
     }
   }
 
-  async findAll() {
+  async findAll(includeInactive = false) {
     try {
       const sales = await this.prisma.sale.findMany({
-        where: { status: true },
+        where: includeInactive ? undefined : { status: true },
         orderBy: { created_at: 'desc' },
         include: {
           product_sales: { select: { product_id: true } },

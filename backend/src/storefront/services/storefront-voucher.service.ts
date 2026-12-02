@@ -16,8 +16,12 @@ const isCartItem = (value: unknown): value is CartItem => {
   if (typeof value !== 'object' || value === null) return false;
   const item = value as Record<string, unknown>;
   const productId = item.product_id ?? item.id;
+  const parsedProductId = Number(productId);
+  const parsedQuantity = Number(item.quantity);
   return (typeof productId === 'number' || typeof productId === 'string')
-    && (typeof item.quantity === 'number' || typeof item.quantity === 'string');
+    && (typeof item.quantity === 'number' || typeof item.quantity === 'string')
+    && Number.isInteger(parsedProductId) && parsedProductId > 0
+    && Number.isInteger(parsedQuantity) && parsedQuantity > 0;
 };
 
 @Injectable()

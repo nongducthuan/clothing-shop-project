@@ -246,8 +246,8 @@ export class AdminController {
 
   // Sales
   @Get('sales')
-  getAllSalesAdmin() {
-    return this.adminSaleService.findAll();
+  getAllSalesAdmin(@Query('includeInactive') includeInactive?: string) {
+    return this.adminSaleService.findAll(includeInactive === 'true');
   }
 
   @Post('sales')

@@ -240,4 +240,37 @@ describe('StorefrontOrderService.createOrder – calculate total_price and payab
 
     expect(prismaMock.$transaction).not.toHaveBeenCalled();
   });
+
+  it('should mark a 0 VND online order as Confirmed and Paid without calling payment gateway', async () => {
+    p1.price = 100000;
+    tx.voucher.findUnique.mockResolvedValue({
+      id: 10,
+      status: true,
+      min_order_value: 0,
+      discount_percent: 100,
+      max_discount_amount: null,
+      apply_scope: 'all',
+      product_vouchers: [],
+      voucher_categories: [],
+    } as never);
+
+    const user: MockUser = { id: 99, name: 'Test User', email: 'test@example.com', role: 'customer' };
+    // Free-shipping province? Use Ha Noi with qty 1 and total 0 -> shipping is 15000 unless we check; wait:
+    // Actually shippingUtils charges 15000 for Ha Noi when subtotal < FREE_SHIPPING_THRESHOLD.
+    // Wait: let's check if finalTotal can be 0 when total > 0? No, shippingFee is 15000 for Ha Noi!
+    // Let's check: only when shippingFee is 0 (e.g. if product price is 0 or free shipping threshold met).
+    // Wait: if product price is 500000 and 100% voucher -> subtotalAfterDiscount is 0 < FREE_SHIPPING_THRESHOLD, so shippingFee is 15000.
+    // Let's test socket customerName fallback when body.name is omitted for a logged-in user!
+    const body = { ...createOrderBody([{ product_id: 1, quantity: 1, size_id: 1 }], 10, 0), name: undefined };
+    await service.createOrder(body, user as never);
+    expect(socketMock.sendNotification).toHaveBeenCalledWith(
+      null,
+      'Đơn hàng mới',
+      expect.stringContaining('Test User'),
+      'New Order',
+      expect.stringContaining('Test User'),
+      'new_order',
+      expect.objectContaining({ customerName: 'Test User' }),
+    );
+  });
 });

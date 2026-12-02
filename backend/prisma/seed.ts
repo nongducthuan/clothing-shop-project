@@ -177,22 +177,9 @@ async function main() {
   }
   console.log('✔ Customer Users');
 
-  const adminUser = await prisma.user.create({
+  const customerUser = await prisma.user.create({
     data: {
       id: 11,
-      name: 'Admin',
-      email: 'admin@shop.com',
-      phone: '0123456789',
-      password: defaultPassword,
-      role: UserRole.admin,
-      membership_id: normalMembership ? normalMembership.id : null,
-    },
-  });
-  console.log('✔ Admin User');
-
-  await prisma.user.create({
-    data: {
-      id: 12,
       name: 'Customer',
       email: 'customer@shop.com',
       phone: '0987654321',
@@ -202,6 +189,19 @@ async function main() {
     },
   });
   console.log('✔ Customer User');
+
+  const adminUser = await prisma.user.create({
+    data: {
+      id: 12,
+      name: 'Admin',
+      email: 'admin@shop.com',
+      phone: '0123456789',
+      password: defaultPassword,
+      role: UserRole.admin,
+      membership_id: normalMembership ? normalMembership.id : null,
+    },
+  });
+  console.log('✔ Admin User');
 
   // --- 3. CATEGORIES ---
   const categoriesData = [
@@ -705,7 +705,7 @@ async function main() {
     { user_id: 3, product_id: 25, interaction_type: InteractionType.view },
   ];
 
-  const validUserIds = new Set<number>([...usersData.map((u) => u.id), adminUser.id]);
+  const validUserIds = new Set<number>([...usersData.map((u) => u.id), customerUser.id, adminUser.id]);
   const validProductIds = new Set<number>(productsData.map((p) => p.id));
   const badRefs = interactionsData.filter(
     (r) => !validUserIds.has(r.user_id) || !validProductIds.has(r.product_id)

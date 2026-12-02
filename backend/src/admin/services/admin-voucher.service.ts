@@ -92,7 +92,6 @@ export class AdminVoucherService {
       const applyScope = this.parseApplyScope(payload.apply_scope);
       this.validateScopeTargets(applyScope, payload);
       this.validateVoucherConstraints(payload, true);
-      // B-9: validate code is non-empty and non-whitespace
       const code = typeof payload.code === 'string' ? payload.code.trim() : '';
       if (!code) {
         throw new BadRequestException({ success: false, message: 'Mã voucher không được để trống!' });
@@ -135,6 +134,10 @@ export class AdminVoucherService {
       const applyScope = this.parseApplyScope(payload.apply_scope);
       this.validateScopeTargets(applyScope, payload);
       this.validateVoucherConstraints(payload, true);
+      const code = typeof payload.code === 'string' ? payload.code.trim() : '';
+      if (!code) {
+        throw new BadRequestException({ success: false, message: 'Mã voucher không được để trống!' });
+      }
       const startDate = payload.start_date !== undefined ? this.parseOptionalDate(payload.start_date, 'Thời gian bắt đầu') : undefined;
       const endDate = payload.end_date !== undefined ? this.parseOptionalDate(payload.end_date, 'Thời gian kết thúc') : undefined;
 
@@ -154,7 +157,7 @@ export class AdminVoucherService {
         await tx.voucher.update({
           where: { id: Number(id) },
           data: {
-            code: payload.code,
+            code,
             discount_percent: payload.discount_percent != null && payload.discount_percent !== '' ? Number(payload.discount_percent) : null,
             max_discount_amount: payload.max_discount_amount != null && payload.max_discount_amount !== '' ? Number(payload.max_discount_amount) : null,
             min_order_value: payload.min_order_value != null && payload.min_order_value !== '' ? Number(payload.min_order_value) : 0,

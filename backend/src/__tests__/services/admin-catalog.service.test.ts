@@ -12,6 +12,9 @@ const prismaMock = {
   productColor: { create: jest.fn(), delete: jest.fn() },
   productSize: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn(), findUnique: jest.fn() },
   product: { findMany: jest.fn(), count: jest.fn() },
+  membership: { findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
+  user: { updateMany: jest.fn() },
+  $transaction: jest.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(prismaMock)),
 };
 const prisma = prismaMock as unknown as PrismaService;
 const service = new AdminCatalogService(
@@ -98,5 +101,29 @@ describe('AdminCatalogService', () => {
       .rejects.toBeInstanceOf(BadRequestException);
 
     expect(prismaMock.category.update).not.toHaveBeenCalled();
+  });
+
+  it('recalculates user memberships when a membership tier is deleted', async () => {
+    prismaMock.membership.update.mockResolvedValue({ id: 2, is_active: false });
+    prismaMock.membership.findMany.mockResolvedValue([
+      { id: 1, min_spending: 0, is_active: true },
+    ]);
+    prismaMock.user.updateMany.mockResolvedValue({ count: 3 });
+
+    await expect(service.deleteMembership('2')).resolves.toEqual({
+      message: 'Membership tier deleted successfully',
+    });
+
+    expect(prismaMock.membership.update).toHaveBeenCalledWith({
+      where: { id: 2 },
+      data: { is_active: false },
+    });
+    expect(prismaMock.user.updateMany).toHaveBeenCalledWith({
+      where: {
+        total_spent: { gte: 0 },
+        NOT: { membership_id: 1 },
+      },
+      data: { membership_id: 1 },
+    });
   });
 });

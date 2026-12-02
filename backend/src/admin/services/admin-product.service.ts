@@ -70,8 +70,8 @@ export class AdminProductService {
     }
     const id = Number(categoryId);
     if (!Number.isInteger(id) || id <= 0) throw new BadRequestException({ message: 'Invalid category id' });
-    const category = await this.prisma.category.findUnique({ where: { id }, select: { gender: true } });
-    if (!category) throw new BadRequestException({ message: 'Category not found' });
+    const category = await this.prisma.category.findUnique({ where: { id }, select: { gender: true, is_active: true } });
+    if (!category || !category.is_active) throw new BadRequestException({ message: 'Category not found' });
     if (category.gender !== gender) throw new BadRequestException({ message: 'Product gender must match category gender' });
   }
 
