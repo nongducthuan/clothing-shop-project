@@ -2,15 +2,23 @@ import { BadRequestException, ConflictException, HttpException, Injectable, Inte
 import type { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { STATUS_DISPLAY_TO_ENUM } from '../../constants/orderStatus';
-import { changeOrderStatusLogicTx } from '../../services/orderStatusService';
+import { changeOrderStatusLogicTx, isOrderServiceError } from '../../services/orderStatusService';
 import { SocketService } from '../../socket/socket.service';
+
+function parseOrderId(orderIdValue: string): number {
+  const orderId = Number(orderIdValue);
+  if (!Number.isInteger(orderId) || orderId <= 0) {
+    throw new BadRequestException({ message: 'Invalid order_id' });
+  }
+  return orderId;
+}
 
 @Injectable()
 export class AdminReturnService {
   constructor(private readonly prisma: PrismaService, private readonly socketService: SocketService) {}
 
   async approveReturn(orderIdValue: string) {
-    const orderId = Number(orderIdValue);
+    const orderId = parseOrderId(orderIdValue);
     try {
       let userIdToNotify: number | null = null;
       await this.prisma.$transaction(async (tx) => {
@@ -60,13 +68,14 @@ export class AdminReturnService {
       return { message: 'Return request approved successfully!' };
     } catch (error) {
       if (error instanceof HttpException) throw error;
+      if (isOrderServiceError(error)) throw new HttpException({ message: error.message }, error.httpStatus);
       console.error(error);
       throw new InternalServerErrorException({ message: error instanceof Error ? error.message : 'Server Error' });
     }
   }
 
   async undoApproveReturn(orderIdValue: string, body: { stock_returned?: boolean; money_refunded?: boolean }, adminId?: number) {
-    const orderId = Number(orderIdValue);
+    const orderId = parseOrderId(orderIdValue);
     const { stock_returned = true, money_refunded = true } = body ?? {};
     try {
       const result = await this.prisma.$transaction(async (tx) => {
@@ -89,9 +98,11 @@ export class AdminReturnService {
             : order.items.map((item) => ({ size_id: item.size_id, qty: item.quantity }));
           for (const deduction of toDeduct) {
             if (!deduction.size_id) continue;
-            const size = await tx.productSize.findUnique({ where: { id: deduction.size_id } });
-            if (!size || Number(size.stock) < deduction.qty) throw new ConflictException({ message: `Insufficient stock for product (size_id=${deduction.size_id})` });
-            await tx.productSize.update({ where: { id: deduction.size_id }, data: { stock: { decrement: deduction.qty } } });
+            const result = await tx.productSize.updateMany({
+              where: { id: deduction.size_id, stock: { gte: deduction.qty } },
+              data: { stock: { decrement: deduction.qty } },
+            });
+            if (result.count !== 1) throw new ConflictException({ message: `Insufficient stock for product (size_id=${deduction.size_id})` });
           }
         }
 
@@ -142,13 +153,14 @@ export class AdminReturnService {
       return { message: 'Return approval undone. Order is back to Return Requested.', ...result };
     } catch (error) {
       if (error instanceof HttpException) throw error;
+      if (isOrderServiceError(error)) throw new HttpException({ message: error.message }, error.httpStatus);
       console.error(error);
       throw new InternalServerErrorException({ message: error instanceof Error ? error.message : 'Server Error' });
     }
   }
 
   async rejectReturn(orderIdValue: string, adminNote?: string) {
-    const orderId = Number(orderIdValue);
+    const orderId = parseOrderId(orderIdValue);
     try {
       await this.prisma.$transaction(async (tx) => {
         const current = await tx.order.findUnique({ where: { id: orderId }, select: { status: true } });
@@ -168,6 +180,7 @@ export class AdminReturnService {
       return { message: 'Return request rejected successfully.' };
     } catch (error) {
       if (error instanceof HttpException) throw error;
+      if (isOrderServiceError(error)) throw new HttpException({ message: error.message }, error.httpStatus);
       console.error(error);
       throw new InternalServerErrorException({ message: 'Failed to reject return request', error: error instanceof Error ? error.message : String(error) });
     }

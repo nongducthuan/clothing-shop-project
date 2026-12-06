@@ -28,10 +28,13 @@ const isCartItem = (value: unknown): value is CartItem => {
 export class StorefrontVoucherService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async applyVoucher(body: {
-    code?: string; orderTotal?: number | string; subtotal?: number | string;
-    membershipDiscountableSubtotal?: number | string; cartItems?: unknown;
-  }) {
+  async applyVoucher(
+    body: {
+      code?: string; orderTotal?: number | string; subtotal?: number | string;
+      membershipDiscountableSubtotal?: number | string; cartItems?: unknown;
+    },
+    userId?: number,
+  ) {
     try {
       const { code, orderTotal, subtotal, membershipDiscountableSubtotal, cartItems } = body;
       const voucher = await this.prisma.voucher.findUnique({
@@ -72,9 +75,23 @@ export class StorefrontVoucherService {
       const orderTotalNum = Number(orderTotal ?? fallbackSubtotal);
       const eligibleForMembership = safeCartItems.filter((item) => item.block_other_discounts !== true);
       const membershipBase = eligibleForMembership.reduce((sum, item) => sum + (priceMap.get(Number(item.product_id || item.id)) ?? 0) * Number(item.quantity), 0);
-      const suppliedMembershipBase = Number(membershipDiscountableSubtotal);
-      const effectiveMembershipBase = Number.isFinite(suppliedMembershipBase) && suppliedMembershipBase >= 0 ? suppliedMembershipBase : membershipBase;
-      const membershipRate = effectiveMembershipBase > 0 ? Math.max(0, Math.min(1, (goodsSubtotal - orderTotalNum) / effectiveMembershipBase)) : 0;
+      let membershipRate = 0;
+      let effectiveOrderTotal = orderTotalNum;
+      if (userId) {
+        const user = await this.prisma.user.findUnique({
+          where: { id: userId },
+          include: { membership: true },
+        });
+        const discountPercent = user?.membership?.is_active ? Number(user.membership.discount_percent) : 0;
+        membershipRate = discountPercent > 0 ? Math.min(1, discountPercent / 100) : 0;
+        if (safeCartItems.length) {
+          effectiveOrderTotal = Math.max(0, goodsSubtotal - toVnd(membershipBase * membershipRate));
+        }
+      } else {
+        const suppliedMembershipBase = Number(membershipDiscountableSubtotal);
+        const effectiveMembershipBase = Number.isFinite(suppliedMembershipBase) && suppliedMembershipBase >= 0 ? suppliedMembershipBase : membershipBase;
+        membershipRate = effectiveMembershipBase > 0 ? Math.max(0, Math.min(1, (goodsSubtotal - orderTotalNum) / effectiveMembershipBase)) : 0;
+      }
       const eligibleCartItems = safeCartItems.filter((item) => item.block_other_discounts !== true);
       const priceAfterMembership = (item: CartItem) => {
         const lineTotal = (priceMap.get(Number(item.product_id || item.id)) ?? 0) * Number(item.quantity);
@@ -109,7 +126,7 @@ export class StorefrontVoucherService {
         data: {
           ...voucher,
           discount_amount: discountAmount,
-          final_total: Math.max(0, toVnd(orderTotalNum) - discountAmount),
+          final_total: Math.max(0, toVnd(effectiveOrderTotal) - discountAmount),
           applied_to_total: eligibleTotal,
         },
       };

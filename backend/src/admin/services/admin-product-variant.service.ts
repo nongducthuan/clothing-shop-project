@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
@@ -13,19 +14,32 @@ import type { ColorPayload, SizePayload } from './admin-catalog.types';
 export class AdminProductVariantService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private parseId(value: string, fieldName: string): number {
+    const id = Number(value);
+    if (!Number.isSafeInteger(id) || id <= 0 || id > 2_147_483_647) {
+      throw new BadRequestException({ message: `Invalid ${fieldName}` });
+    }
+    return id;
+  }
+
   async addColor(productId: string, payload: ColorPayload) {
     try {
       const { color_name, color_name_vi, color_name_en, color_code, image_url } = payload;
+      const numericProductId = this.parseId(productId, 'product id');
       const baseName = (color_name || color_name_vi || color_name_en || '').trim();
       if (!baseName) {
         throw new BadRequestException({ message: 'Color name is required' });
       }
-      if (!image_url || !String(image_url).trim()) {
+      if (baseName.length > 50 || [color_name_vi, color_name_en].some((name) => typeof name === 'string' && name.length > 50)) {
+        throw new BadRequestException({ message: 'Color names must be 50 characters or fewer' });
+      }
+      if (!image_url || !String(image_url).trim() || String(image_url).length > 512) {
         throw new BadRequestException({ message: 'Color image_url is required' });
       }
+      if (color_code != null && color_code.length > 10) throw new BadRequestException({ message: 'Color code must be 10 characters or fewer' });
       const color = await this.prisma.productColor.create({
         data: {
-          product_id: Number(productId),
+          product_id: numericProductId,
           color_name: baseName,
           color_name_vi: color_name_vi || baseName || null,
           color_name_en: color_name_en || baseName || null,
@@ -36,6 +50,9 @@ export class AdminProductVariantService {
       return { id: color.id };
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+        throw new NotFoundException({ message: 'Product not found' });
+      }
       console.error(error);
       throw new InternalServerErrorException({ message: 'Server error' });
     }
@@ -43,7 +60,7 @@ export class AdminProductVariantService {
 
   async removeColor(id: string) {
     try {
-      const colorId = Number(id);
+      const colorId = this.parseId(id, 'color id');
       const orderItemCount = await this.prisma.orderItem.count({ where: { color_id: colorId } });
       if (orderItemCount > 0) {
         throw new BadRequestException({ message: 'Cannot delete color because existing orders reference it.' });
@@ -52,6 +69,13 @@ export class AdminProductVariantService {
       return { message: 'Color deleted successfully' };
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
+      if (error instanceof NotFoundException) throw error;
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new NotFoundException({ message: 'Color not found' });
+      }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+        throw new ConflictException({ message: 'Color is still referenced by existing records.' });
+      }
       console.error(error);
       throw new InternalServerErrorException({ message: 'Server error' });
     }
@@ -64,19 +88,23 @@ export class AdminProductVariantService {
       if (!size || typeof size !== 'string' || !Object.values(SizeEnum).includes(size as SizeEnum)) {
         throw new BadRequestException({ message: 'Invalid size. Must be one of: XS, S, M, L, XL, XXL' });
       }
-      if (!Number.isInteger(stockNumber) || stockNumber < 0) {
+      const numericColorId = this.parseId(colorId, 'color id');
+      if (!Number.isSafeInteger(stockNumber) || stockNumber < 0 || stockNumber > 2_147_483_647) {
         throw new BadRequestException({ message: 'Stock must be a non-negative integer' });
       }
 
       const existing = await this.prisma.productSize.findFirst({
         where: {
-          color_id: Number(colorId),
+          color_id: numericColorId,
           size: size as Prisma.ProductSizeWhereInput['size'],
         },
       });
 
       if (existing) {
         if (increment) {
+          if (existing.stock + stockNumber > 2_147_483_647) {
+            throw new BadRequestException({ message: 'Stock exceeds the supported maximum' });
+          }
           await this.prisma.productSize.update({
             where: { id: existing.id },
             data: { stock: { increment: stockNumber } },
@@ -88,7 +116,7 @@ export class AdminProductVariantService {
 
       const newSize = await this.prisma.productSize.create({
         data: {
-          color_id: Number(colorId),
+          color_id: numericColorId,
           size: size as Prisma.ProductSizeUncheckedCreateInput['size'],
           stock: stockNumber,
         },
@@ -96,6 +124,9 @@ export class AdminProductVariantService {
       return { id: newSize.id };
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+        throw new NotFoundException({ message: 'Color not found' });
+      }
       console.error(error);
       throw new InternalServerErrorException({ message: getErrorMessage(error, 'Server error') });
     }
@@ -103,7 +134,7 @@ export class AdminProductVariantService {
 
   async removeSize(id: string) {
     try {
-      const sizeId = Number(id);
+      const sizeId = this.parseId(id, 'size id');
       const orderItemCount = await this.prisma.orderItem.count({ where: { size_id: sizeId } });
       if (orderItemCount > 0) {
         throw new BadRequestException({ message: 'Cannot delete size because existing orders reference it.' });
@@ -112,28 +143,39 @@ export class AdminProductVariantService {
       return { message: 'Size deleted successfully' };
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
+      if (error instanceof NotFoundException) throw error;
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new NotFoundException({ message: 'Size not found' });
+      }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+        throw new ConflictException({ message: 'Size is still referenced by existing records.' });
+      }
       console.error(error);
       throw new InternalServerErrorException({ message: 'Server error' });
     }
   }
 
   async updateSize(id: string, stock: number | string) {
+    const sizeId = this.parseId(id, 'size id');
     const stockValue = Number(stock);
-    if (!Number.isInteger(stockValue) || stockValue < 0) {
+    if (!Number.isSafeInteger(stockValue) || stockValue < 0 || stockValue > 2_147_483_647) {
       throw new BadRequestException({ message: 'Stock must be a non-negative integer' });
     }
 
     try {
-      const existing = await this.prisma.productSize.findUnique({ where: { id: Number(id) } });
+      const existing = await this.prisma.productSize.findUnique({ where: { id: sizeId } });
       if (!existing) {
         throw new NotFoundException({ message: 'Size not found' });
       }
       return await this.prisma.productSize.update({
-        where: { id: Number(id) },
+        where: { id: sizeId },
         data: { stock: stockValue },
       });
     } catch (error) {
       if (error instanceof NotFoundException) throw error;
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new NotFoundException({ message: 'Size not found' });
+      }
       console.error(error);
       throw new InternalServerErrorException({ message: 'Server error' });
     }

@@ -170,7 +170,8 @@ export const changeOrderStatusLogicTx = async (
             console.warn(
                 `⛔ Blocked status regression for order #${orderId}: ${oldStatus} → ${normalizedStatus}`
             );
-            throw new Error(
+            throw new OrderServiceError(
+                409,
                 `Invalid status transition: cannot move order #${orderId} from "${oldStatus}" back to "${normalizedStatus}"`
             );
         }

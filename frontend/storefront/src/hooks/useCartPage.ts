@@ -337,11 +337,9 @@ export function useCartPage() {
       .catch(error => {
         if (cancelled) return;
         const payload = (error as { response?: { data?: ApiErrorPayload } }).response?.data;
-        // Lỗi mạng (không có phản hồi từ server): giữ voucher hiện tại, backend vẫn kiểm tra lúc đặt hàng.
-        if (!payload) return;
         setAppliedVoucher(null);
-        setVoucherCode("");
-        setVoucherStatus({ type: "error", errorPayload: payload });
+        if (payload) setVoucherCode("");
+        setVoucherStatus({ type: "error", errorPayload: payload ?? null });
       });
     return () => { cancelled = true; };
   }, [appliedVoucherCode, buildVoucherPayload]);

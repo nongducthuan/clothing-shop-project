@@ -1,4 +1,4 @@
-import { InternalServerErrorException } from '@nestjs/common';
+import { BadRequestException, InternalServerErrorException } from '@nestjs/common';
 import { AdminProductService } from '../../admin/services/admin-product.service';
 import { PrismaService } from '../../prisma/prisma.service';
 
@@ -77,21 +77,27 @@ describe('AdminProductService.getProducts – phân trang + lọc chạy ở ser
     });
   });
 
-  it('lọc giới tính hợp lệ, bỏ qua giá trị lạ và "all"', async () => {
+  it('lọc giới tính hợp lệ không phân biệt hoa thường', async () => {
     await service.getProducts({ gender: 'MALE' });
     expect(findManyArgs().where).toEqual({ is_active: true, gender: 'male' });
+  });
 
-    jest.clearAllMocks();
-    prismaMock.product.findMany.mockResolvedValue([]);
-
-    await service.getProducts({ gender: 'khong-ton-tai' });
+  it('bỏ bộ lọc giới tính "all" và từ chối giá trị không hợp lệ', async () => {
+    await service.getProducts({ gender: 'all' });
     expect(findManyArgs().where).toEqual({ is_active: true });
+
+    await expect(service.getProducts({ gender: 'khong-ton-tai' })).rejects.toThrow(BadRequestException);
   });
 
   it('lọc theo NHÓM danh mục cùng tên (category_ids) thay vì tự gom ở client', async () => {
-    await service.getProducts({ category_ids: '3, 4 ,4,abc,-1' });
+    await service.getProducts({ category_ids: '3, 4 ,4' });
 
     expect(findManyArgs().where).toEqual({ is_active: true, category_id: { in: [3, 4] } });
+  });
+
+  it('từ chối danh mục có token không phải ID hợp lệ', async () => {
+    await expect(service.getProducts({ category_ids: '3,abc,-1' })).rejects.toThrow(BadRequestException);
+    expect(prismaMock.product.findMany).not.toHaveBeenCalled();
   });
 
   it('vẫn chấp nhận tham số cũ ?category_id= (1 danh mục) và bỏ qua "all"', async () => {

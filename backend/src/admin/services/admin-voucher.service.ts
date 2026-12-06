@@ -34,7 +34,7 @@ export class AdminVoucherService {
     }
   }
 
-  private validateVoucherConstraints(payload: VoucherPayload, requireDiscount = false) {
+  private validateVoucherConstraints(payload: VoucherPayload, requireDiscount = false, allowExhaustedUsageLimit = false) {
     if (requireDiscount || (payload.discount_percent != null && payload.discount_percent !== '')) {
       const discount = Number(payload.discount_percent);
       if (payload.discount_percent == null || payload.discount_percent === '' || !Number.isFinite(discount) || discount <= 0 || discount > 100) {
@@ -56,8 +56,14 @@ export class AdminVoucherService {
     if (payload.usage_limit != null && payload.usage_limit !== '') {
       const limit = Number(payload.usage_limit);
       // B-8: float usage_limit would fail Prisma Int field → require integer
-      if (!Number.isFinite(limit) || !Number.isInteger(limit) || limit < 1) {
-        throw new BadRequestException({ success: false, message: 'Lượt sử dụng tối đa phải là số nguyên từ 1 trở lên!' });
+      const minimumLimit = allowExhaustedUsageLimit ? 0 : 1;
+      if (!Number.isSafeInteger(limit) || limit < minimumLimit || limit > 2_147_483_647) {
+        throw new BadRequestException({
+          success: false,
+          message: allowExhaustedUsageLimit
+            ? 'Lượt sử dụng còn lại phải là số nguyên không âm!'
+            : 'Lượt sử dụng tối đa phải là số nguyên từ 1 trở lên!',
+        });
       }
     }
   }
@@ -133,7 +139,7 @@ export class AdminVoucherService {
     try {
       const applyScope = this.parseApplyScope(payload.apply_scope);
       this.validateScopeTargets(applyScope, payload);
-      this.validateVoucherConstraints(payload, true);
+      this.validateVoucherConstraints(payload, true, true);
       const code = typeof payload.code === 'string' ? payload.code.trim() : '';
       if (!code) {
         throw new BadRequestException({ success: false, message: 'Mã voucher không được để trống!' });
@@ -141,25 +147,47 @@ export class AdminVoucherService {
       const startDate = payload.start_date !== undefined ? this.parseOptionalDate(payload.start_date, 'Thời gian bắt đầu') : undefined;
       const endDate = payload.end_date !== undefined ? this.parseOptionalDate(payload.end_date, 'Thời gian kết thúc') : undefined;
 
-      if (startDate !== undefined && endDate !== undefined) {
-        this.validateDateRange(startDate, endDate);
-      } else if (startDate !== undefined || endDate !== undefined) {
-        const existing = await this.prisma.voucher.findUnique({
-          where: { id: Number(id) },
-          select: { start_date: true, end_date: true },
-        });
-        if (existing) {
-          this.validateDateRange(startDate !== undefined ? startDate : existing.start_date, endDate !== undefined ? endDate : existing.end_date);
-        }
+      const discountPercent = payload.discount_percent != null && payload.discount_percent !== '' ? Number(payload.discount_percent) : null;
+      const maxDiscountAmount = payload.max_discount_amount != null && payload.max_discount_amount !== '' ? Number(payload.max_discount_amount) : null;
+      const voucherId = Number(id);
+      if (!Number.isInteger(voucherId) || voucherId <= 0) {
+        throw new BadRequestException({ success: false, message: 'Invalid voucher ID.' });
       }
 
       await this.prisma.$transaction(async (tx) => {
+        // Lock the voucher row before checking its order history. This prevents an
+        // order from applying the old terms while an admin changes displayed terms.
+        const lockResult = await tx.voucher.updateMany({
+          where: { id: voucherId },
+          data: { used_count: { increment: 0 } },
+        });
+        if (lockResult.count === 0) {
+          throw new NotFoundException({ success: false, message: 'Voucher not found.' });
+        }
+        const existing = await tx.voucher.findUnique({ where: { id: voucherId } });
+        if (!existing) throw new NotFoundException({ success: false, message: 'Voucher not found.' });
+        this.validateDateRange(
+          startDate !== undefined ? startDate : existing.start_date,
+          endDate !== undefined ? endDate : existing.end_date,
+        );
+        const hasOrders = await tx.order.count({ where: { voucher_id: voucherId } }) > 0;
+        if (hasOrders && (
+          existing.code !== code ||
+          (existing.discount_percent === null ? null : Number(existing.discount_percent)) !== discountPercent ||
+          (existing.max_discount_amount === null ? null : Number(existing.max_discount_amount)) !== maxDiscountAmount
+        )) {
+          throw new BadRequestException({
+            success: false,
+            message: 'Voucher code and displayed discount terms cannot change after the voucher has been used in an order.',
+          });
+        }
+
         await tx.voucher.update({
-          where: { id: Number(id) },
+          where: { id: voucherId },
           data: {
             code,
-            discount_percent: payload.discount_percent != null && payload.discount_percent !== '' ? Number(payload.discount_percent) : null,
-            max_discount_amount: payload.max_discount_amount != null && payload.max_discount_amount !== '' ? Number(payload.max_discount_amount) : null,
+            discount_percent: discountPercent,
+            max_discount_amount: maxDiscountAmount,
             min_order_value: payload.min_order_value != null && payload.min_order_value !== '' ? Number(payload.min_order_value) : 0,
             usage_limit: payload.usage_limit != null && payload.usage_limit !== '' ? Number(payload.usage_limit) : null,
             ...(startDate !== undefined && { start_date: startDate }),
@@ -167,15 +195,16 @@ export class AdminVoucherService {
             apply_scope: applyScope,
           },
         });
-        await tx.voucherCategory.deleteMany({ where: { voucher_id: Number(id) } });
-        await tx.productVoucher.deleteMany({ where: { voucher_id: Number(id) } });
-        const data = this.relationData(payload, Number(id));
+        await tx.voucherCategory.deleteMany({ where: { voucher_id: voucherId } });
+        await tx.productVoucher.deleteMany({ where: { voucher_id: voucherId } });
+        const data = this.relationData(payload, voucherId);
         if (payload.apply_scope === 'category' && data.length) await tx.voucherCategory.createMany({ data: data as never });
         if (payload.apply_scope === 'product' && data.length) await tx.productVoucher.createMany({ data: data as never });
       });
       return { success: true, message: 'Voucher updated successfully!' };
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
+      if (error instanceof NotFoundException) throw error;
       console.error('UPDATE VOUCHER ERROR:', getErrorMessage(error));
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new BadRequestException({ success: false, message: 'Mã voucher (code) này đã tồn tại. Vui lòng nhập mã khác!' });
@@ -207,6 +236,10 @@ export class AdminVoucherService {
 
   async toggleStatus(id: string, status: unknown) {
     try {
+      const voucherId = Number(id);
+      if (!Number.isInteger(voucherId) || voucherId <= 0) {
+        throw new BadRequestException({ success: false, message: 'Invalid voucher ID.' });
+      }
       // B-7: Boolean(Number("true")) === false. Parse boolean properly.
       let boolStatus: boolean;
       if (typeof status === 'boolean') {
@@ -218,22 +251,50 @@ export class AdminVoucherService {
       } else {
         throw new BadRequestException({ success: false, message: 'Invalid status value. Use true or false.' });
       }
-      await this.prisma.voucher.update({ where: { id: Number(id) }, data: { status: boolStatus } });
+      const result = await this.prisma.voucher.updateMany({ where: { id: voucherId }, data: { status: boolStatus } });
+      if (result.count === 0) throw new NotFoundException({ success: false, message: 'Voucher not found.' });
       return { success: true, message: 'Voucher status updated successfully!' };
     } catch (error) {
+      if (error instanceof BadRequestException || error instanceof NotFoundException) throw error;
       throw new InternalServerErrorException({ success: false, message: getErrorMessage(error) });
     }
   }
 
   async remove(id: string) {
     try {
-      const voucher = await this.prisma.voucher.findUnique({ where: { id: Number(id) } });
-      if (!voucher) throw new NotFoundException({ success: false, message: 'Voucher not found or already deleted!' });
-      const releasedCode = `${voucher.code}_deleted_${voucher.id}_${Date.now()}`.slice(0, 50);
-      await this.prisma.voucher.update({ where: { id: Number(id) }, data: { status: false, code: releasedCode } });
-      return { success: true, message: 'Voucher deleted successfully! The code has been released for reuse.' };
+      const voucherId = Number(id);
+      if (!Number.isInteger(voucherId) || voucherId <= 0) {
+        throw new BadRequestException({ success: false, message: 'Invalid voucher ID.' });
+      }
+      let codeReleased = false;
+      await this.prisma.$transaction(async (tx) => {
+        const lockResult = await tx.voucher.updateMany({ where: { id: voucherId }, data: { status: false } });
+        if (lockResult.count === 0) {
+          throw new NotFoundException({ success: false, message: 'Voucher not found or already deleted!' });
+        }
+        const voucher = await tx.voucher.findUnique({ where: { id: voucherId } });
+        if (!voucher) throw new NotFoundException({ success: false, message: 'Voucher not found or already deleted!' });
+        const hasOrders = await tx.order.count({ where: { voucher_id: voucherId } }) > 0;
+        if (!hasOrders) {
+          const codeBase = `__deleted_${voucher.id}_${Date.now()}`;
+          let releasedCode = codeBase;
+          let suffix = 1;
+          while (await tx.voucher.findUnique({ where: { code: releasedCode }, select: { id: true } })) {
+            releasedCode = `${codeBase}_${suffix++}`;
+          }
+          await tx.voucher.update({ where: { id: voucherId }, data: { code: releasedCode } });
+          codeReleased = true;
+        }
+      });
+      return {
+        success: true,
+        message: codeReleased
+          ? 'Voucher deleted successfully! The code has been released for reuse.'
+          : 'Voucher disabled successfully. Its code was kept for existing order history.',
+      };
     } catch (error) {
       if (error instanceof NotFoundException) throw error;
+      if (error instanceof BadRequestException) throw error;
       console.error('Remove Voucher Error:', error);
       throw new InternalServerErrorException({ success: false, message: 'System error while deleting voucher.' });
     }
@@ -241,9 +302,10 @@ export class AdminVoucherService {
 
   async getDetails(id: string) {
     try {
-      if (!id) throw new BadRequestException({ success: false, message: 'Missing ID' });
+      const voucherId = Number(id);
+      if (!Number.isInteger(voucherId) || voucherId <= 0) throw new BadRequestException({ success: false, message: 'Invalid voucher ID.' });
       const voucher = await this.prisma.voucher.findUnique({
-        where: { id: Number(id) },
+        where: { id: voucherId },
         include: { product_vouchers: { include: { product: true } }, voucher_categories: { include: { category: true } } },
       });
       if (!voucher) throw new NotFoundException({ success: false, message: 'Voucher not found' });

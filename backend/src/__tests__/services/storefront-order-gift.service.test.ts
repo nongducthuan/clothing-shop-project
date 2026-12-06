@@ -1,4 +1,3 @@
-import { HttpException } from '@nestjs/common';
 import { StorefrontOrderService } from '../../storefront/services/storefront-order.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SocketService } from '../../socket/socket.service';
@@ -112,18 +111,24 @@ beforeEach(() => {
 });
 
 describe('StorefrontOrderService.createOrder – ràng buộc Buy X Get Y cho quà tặng', () => {
-  it('từ chối quà tặng không có promotion_id', async () => {
-    await expect(service.createOrder(createOrderBody([{ product_id: 33, quantity: 1, is_gift: true }])))
-      .rejects.toThrow(/missing promotion reference/);
+  it('tự sinh quà hợp lệ từ server dù item quà do client gửi thiếu promotion_id', async () => {
+    const result = await service.createOrder(createOrderBody([
+      { product_id: 25, quantity: 1 },
+      { product_id: 33, quantity: 1, is_gift: true },
+    ]));
 
-    expect(tx.order.create).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ message: expect.stringContaining('Order placed successfully') });
+    const createdItems = tx.order.create.mock.calls[0][0].data.items.create;
+    expect(createdItems.filter((item: { is_gift: boolean }) => item.is_gift)).toEqual([
+      expect.objectContaining({ product_id: 33, quantity: 1, promotion_id: 5 }),
+    ]);
   });
 
-  it('từ chối khi promotion không tặng đúng sản phẩm quà', async () => {
-    tx.buyXGetYPromotion.findMany.mockResolvedValue([{ id: 5, gift_product_id: 999 }]);
-
-    await expect(service.createOrder(createOrderBody([{ product_id: 33, quantity: 1, is_gift: true, promotion_id: 5 }])))
-      .rejects.toThrow(/promotion is invalid/);
+  it('từ chối lựa chọn sản phẩm quà không khớp promotion đang áp dụng', async () => {
+    await expect(service.createOrder(createOrderBody([
+      { product_id: 25, quantity: 1 },
+      { product_id: 26, quantity: 1, is_gift: true, promotion_id: 5 },
+    ]))).rejects.toThrow(/Gift product does not match the active promotion/);
 
     expect(tx.order.create).not.toHaveBeenCalled();
   });
@@ -146,7 +151,7 @@ describe('StorefrontOrderService.createOrder – ràng buộc Buy X Get Y cho qu
     });
     expect(buyItem.import_price_snapshot).toBe(80000);
     expect(giftItem).toMatchObject({
-      product_id: 33, quantity: 1, price: 0, import_price_snapshot: 100000,
+      product_id: 33, quantity: 2, price: 0, import_price_snapshot: 100000,
       is_gift: true, promotion_id: 5, discount_amount: 0, payable_amount: 0,
     });
     expect(tx.order.create.mock.calls[0][0].data.shipping_fee).toBe(20000);
@@ -191,7 +196,7 @@ describe('StorefrontOrderService.createOrder – ràng buộc Buy X Get Y cho qu
     expect(giftItems.map((item: { size_id: number; quantity: number }) => [item.size_id, item.quantity])).toEqual([[8, 1], [9, 1]]);
   });
 
-  it('từ chối quà từ khuyến mãi ưu tiên thấp khi khuyến mãi không cộng dồn ưu tiên cao hơn đã áp dụng', async () => {
+  it('chỉ lưu quà của promotion không cộng dồn có độ ưu tiên cao nhất', async () => {
     const highPriorityPromotion = {
       id: 5, gift_product_id: 33, buy_product_id: 25, buy_quantity: 1, gift_quantity: 1,
       max_gift_per_order: null, total_gift_limit: null, total_gifts_issued: 0,
@@ -205,16 +210,21 @@ describe('StorefrontOrderService.createOrder – ràng buộc Buy X Get Y cho qu
       where.id ? [highPriorityPromotion, lowerPriorityPromotion] : [highPriorityPromotion, lowerPriorityPromotion]
     );
 
-    await expect(service.createOrder(createOrderBody([
+    const result = await service.createOrder(createOrderBody([
       { product_id: 25, quantity: 1 },
       { product_id: 33, quantity: 1, is_gift: true, promotion_id: 5 },
       { product_id: 33, quantity: 1, is_gift: true, promotion_id: 6 },
-    ]))).rejects.toThrow(/promotion is invalid for gift item/);
+    ]));
 
-    expect(tx.order.create).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ message: expect.stringContaining('Order placed successfully') });
+    const giftItems = tx.order.create.mock.calls[0][0].data.items.create
+      .filter((item: { is_gift: boolean }) => item.is_gift);
+    expect(giftItems).toEqual([
+      expect.objectContaining({ product_id: 33, quantity: 1, promotion_id: 5 }),
+    ]);
   });
 
-  it('rejects checkout rather than silently reducing a gift when stock is no longer enough', async () => {
+  it('limits server-generated gifts to available stock when the promotion entitlement is larger', async () => {
     giftProduct.colors[0].sizes = [
       { id: 8, color_id: 2, stock: 1 },
       { id: 9, color_id: 2, stock: 2 },
@@ -230,12 +240,18 @@ describe('StorefrontOrderService.createOrder – ràng buộc Buy X Get Y cho qu
       status: 'active', is_active: true, is_stackable: true, priority: 1,
     }] as never);
 
-    await expect(service.createOrder(createOrderBody([
+    const result = await service.createOrder(createOrderBody([
       { product_id: 25, quantity: 1 },
       { product_id: 33, quantity: 5, is_gift: true, promotion_id: 5, color_id: 2, size_id: 8 },
-    ]))).rejects.toThrow(HttpException);
+    ]));
 
-    expect(tx.order.create).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ message: expect.stringContaining('Order placed successfully') });
+    const giftItems = tx.order.create.mock.calls[0][0].data.items.create
+      .filter((item: { is_gift: boolean }) => item.is_gift);
+    expect(giftItems.reduce((sum: number, item: { quantity: number }) => sum + item.quantity, 0)).toBe(3);
+    expect(tx.buyXGetYPromotion.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: { total_gifts_issued: { increment: 3 } },
+    }));
   });
 
   it('chia số quà qua các size còn hàng thay vì từ chối khi size đã chọn không đủ', async () => {

@@ -1,4 +1,4 @@
-import { HttpException, Injectable, InternalServerErrorException } from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ENUM_TO_DISPLAY_STATUS } from '../../constants/orderStatus';
 import { buildOrderFilter } from '../../services/orderFilterService';
@@ -110,11 +110,21 @@ export class AdminOrderService {
     }
   }
 
+  private parseOrderId(orderId: string): number {
+    const numericId = Number(orderId);
+    if (!Number.isInteger(numericId) || numericId <= 0) {
+      throw new BadRequestException({ message: 'Invalid order_id' });
+    }
+    return numericId;
+  }
+
   async confirmPayment(orderId: string, paymentStatus: unknown, changedBy?: number) {
     try {
-      await confirmPaymentStatus(Number(orderId), paymentStatus, changedBy ?? null, this.prisma);
+      const numericId = this.parseOrderId(orderId);
+      await confirmPaymentStatus(numericId, paymentStatus, changedBy ?? null, this.prisma);
       return { message: `Payment status updated to ${String(paymentStatus)}` };
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       if (isOrderServiceError(error)) throw new HttpException({ message: error.message }, error.httpStatus);
       console.error(error);
       throw new InternalServerErrorException({ message: 'Server error updating payment' });
@@ -123,7 +133,7 @@ export class AdminOrderService {
 
   async updateOrderStatus(orderId: string, status: string) {
     try {
-      const numericId = Number(orderId);
+      const numericId = this.parseOrderId(orderId);
       const { userId } = await updateOrderStatusByAdmin(numericId, status, this.prisma);
       if (userId) {
         await this.socketService.sendNotification(
@@ -138,6 +148,7 @@ export class AdminOrderService {
       }
       return { message: 'Order status updated successfully' };
     } catch (error) {
+      if (error instanceof HttpException) throw error;
       if (isOrderServiceError(error)) throw new HttpException({ message: error.message }, error.httpStatus);
       console.error(error);
       throw new InternalServerErrorException({ message: error instanceof Error ? error.message : String(error) });

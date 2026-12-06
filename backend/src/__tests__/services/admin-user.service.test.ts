@@ -23,6 +23,7 @@ const prismaMock = {
     findFirst: jest.fn(),
     findUnique: jest.fn(),
   },
+  $transaction: jest.fn(),
 };
 
 const service = new AdminUserService(prismaMock as unknown as PrismaService);
@@ -30,6 +31,7 @@ const ADMIN_ID = 1;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  prismaMock.$transaction.mockImplementation(async (callback: (tx: typeof prismaMock) => unknown) => callback(prismaMock));
 });
 
 describe('AdminUserService.getUsers – bộ lọc danh sách người dùng', () => {

@@ -1,6 +1,8 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
@@ -8,11 +10,19 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { parseBankInfo, buildReturnPlan } from '../../services/returnRequestService';
 import { isWithinReturnWindow, ReturnWindowExpiredError } from '../../constants/returnPolicy';
-import { changeOrderStatusLogicTx } from '../../services/orderStatusService';
+import { changeOrderStatusLogicTx, isOrderServiceError } from '../../services/orderStatusService';
 import { SocketService } from '../../socket/socket.service';
 import type { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 
 export type PersistedReturnImage = { filename: string };
+
+function parseOrderId(orderIdValue: string): number {
+  const orderId = Number(orderIdValue);
+  if (!Number.isInteger(orderId) || orderId <= 0) {
+    throw new BadRequestException({ message: 'Invalid order_id' });
+  }
+  return orderId;
+}
 
 @Injectable()
 export class StorefrontReturnService {
@@ -25,7 +35,7 @@ export class StorefrontReturnService {
     user?: JwtPayload,
     guestOrderEmail?: string,
   ) {
-    const orderId = Number(orderIdValue);
+    const orderId = parseOrderId(orderIdValue);
     if (!body.reason_code) throw new BadRequestException({ message: 'Return reason is required.' });
     const reasonCode = body.reason_code;
     try {
@@ -89,13 +99,17 @@ export class StorefrontReturnService {
     } catch (error) {
       if (error instanceof BadRequestException || error instanceof ForbiddenException) throw error;
       if (error instanceof ReturnWindowExpiredError) throw new BadRequestException({ message: error.message });
+      if (isOrderServiceError(error)) throw new HttpException({ message: error.message }, error.httpStatus);
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+        throw new ConflictException({ message: 'A return request has already been submitted for this order.' });
+      }
       console.error('ERROR_SUBMIT_RETURN:', error);
       throw new InternalServerErrorException({ message: error instanceof Error ? error.message : String(error) });
     }
   }
 
   async cancelReturnRequest(orderIdValue: string, user?: JwtPayload, guestOrderEmail?: string) {
-    const orderId = Number(orderIdValue);
+    const orderId = parseOrderId(orderIdValue);
     const verifiedEmail = guestOrderEmail || user?.email?.toLowerCase() || '';
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -120,6 +134,7 @@ export class StorefrontReturnService {
       return { message: 'Return request cancelled successfully.' };
     } catch (error) {
       if (error instanceof NotFoundException || error instanceof BadRequestException || error instanceof ForbiddenException) throw error;
+      if (isOrderServiceError(error)) throw new HttpException({ message: error.message }, error.httpStatus);
       console.error('ERROR_CANCEL_RETURN:', error);
       throw new InternalServerErrorException({ message: error instanceof Error ? error.message : String(error) });
     }

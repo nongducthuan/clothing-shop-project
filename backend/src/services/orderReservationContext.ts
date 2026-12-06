@@ -36,6 +36,7 @@ export type OrderValidationContext = {
     promotionMap: Map<number, GiftPromotion>;
     activePromotions: GiftPromotion[];
     eligiblePromotionIds: Set<number>;
+    eligibleGiftQuantityByPromotion: Map<number, number>;
     blockedProductIds: Set<number>;
     purchasedQuantityByProduct: Map<number, number>;
     sales: ActiveSale[];
@@ -68,21 +69,6 @@ function getPurchasedQuantities(items: OrderRequestItem[]): Map<number, number> 
         quantities.set(productId, (quantities.get(productId) ?? 0) + Number(item.quantity));
     }
     return quantities;
-}
-
-async function loadRequestedPromotions(
-    tx: TxClient,
-    promotionIds: number[],
-): Promise<Map<number, GiftPromotion>> {
-    const promotionMap = new Map<number, GiftPromotion>();
-    if (promotionIds.length === 0) return promotionMap;
-
-    const promotions: GiftPromotion[] = await tx.buyXGetYPromotion.findMany({
-        where: { id: { in: promotionIds } },
-        select: GIFT_PROMOTION_SELECT,
-    });
-    for (const promotion of promotions) promotionMap.set(promotion.id, promotion);
-    return promotionMap;
 }
 
 async function loadActivePromotions(
@@ -135,8 +121,8 @@ function findEligiblePromotions(
     activePromotions: GiftPromotion[],
     giftStockByProduct: Map<number, GiftStock>,
     purchasedQuantityByProduct: Map<number, number>,
-): Set<number> {
-    const eligiblePromotionIds = new Set<number>();
+): Map<number, number> {
+    const eligibleGiftQuantityByPromotion = new Map<number, number>();
     const stoppedBuyProducts = new Set<number>();
 
     for (const promotion of activePromotions) {
@@ -161,23 +147,21 @@ function findEligiblePromotions(
         if (expectedGiftQuantity <= 0) continue;
 
         if (giftStock.tracked) giftStock.remaining -= expectedGiftQuantity;
-        eligiblePromotionIds.add(promotion.id);
+        eligibleGiftQuantityByPromotion.set(promotion.id, expectedGiftQuantity);
         if (promotion.is_stackable === false) stoppedBuyProducts.add(promotion.buy_product_id);
     }
 
-    return eligiblePromotionIds;
+    return eligibleGiftQuantityByPromotion;
 }
 
 function getBlockedProductIds(
     activePromotions: GiftPromotion[],
     eligiblePromotionIds: Set<number>,
-    claimedPromotionIds: Set<number>,
 ): Set<number> {
     const blockedProductIds = new Set<number>();
     for (const promotion of activePromotions) {
         if (
             eligiblePromotionIds.has(promotion.id) &&
-            claimedPromotionIds.has(promotion.id) &&
             promotion.is_stackable === false
         ) {
             blockedProductIds.add(promotion.buy_product_id);
@@ -202,18 +186,7 @@ export async function loadOrderValidationContext(
     tx: TxClient,
     items: OrderRequestItem[],
 ): Promise<OrderValidationContext> {
-    const productIds = items.map(item => Number(item.product_id));
-    const promotionIds = items.filter(item => item.is_gift && item.promotion_id).map(item => Number(item.promotion_id));
-    const sizeIds = items.filter(item => item.size_id).map(item => Number(item.size_id));
-
-    const products: ProductWithOptions[] = await tx.product.findMany({
-        where: { id: { in: productIds }, is_active: true, category: { is_active: true } },
-        include: { colors: { include: { sizes: true } } },
-    });
-    const productMap = new Map(products.map(product => [product.id, product]));
-
     const now = new Date();
-    const promotionMap = await loadRequestedPromotions(tx, promotionIds);
     const purchasedQuantityByProduct = getPurchasedQuantities(items);
     const activePromotions = await loadActivePromotions(
         tx,
@@ -221,15 +194,27 @@ export async function loadOrderValidationContext(
         now,
     );
     const giftStockByProduct = await loadGiftStock(tx, activePromotions, purchasedQuantityByProduct);
-    const eligiblePromotionIds = findEligiblePromotions(
+    const eligibleGiftQuantityByPromotion = findEligiblePromotions(
         activePromotions,
         giftStockByProduct,
         purchasedQuantityByProduct,
     );
+    const eligiblePromotionIds = new Set(eligibleGiftQuantityByPromotion.keys());
+    const productIds = [...new Set([
+        ...items.filter(item => item.is_gift !== true).map(item => Number(item.product_id)),
+        ...activePromotions
+            .filter(promotion => eligiblePromotionIds.has(promotion.id))
+            .map(promotion => promotion.gift_product_id),
+    ])];
+    const products: ProductWithOptions[] = await tx.product.findMany({
+        where: { id: { in: productIds }, is_active: true, category: { is_active: true } },
+        include: { colors: { include: { sizes: true } } },
+    });
+    const productMap = new Map(products.map(product => [product.id, product]));
+    const promotionMap = new Map(activePromotions.map(promotion => [promotion.id, promotion]));
     const blockedProductIds = getBlockedProductIds(
         activePromotions,
         eligiblePromotionIds,
-        new Set(promotionIds),
     );
 
     // Keep the sales query's own timestamp, as in the previous implementation.
@@ -242,7 +227,10 @@ export async function loadOrderValidationContext(
         include: { product_sales: true, sale_categories: true },
     });
 
-    const sizeMap = await loadSizeMap(tx, sizeIds);
+    const sizeMap = await loadSizeMap(
+        tx,
+        items.filter(item => item.is_gift !== true && item.size_id).map(item => Number(item.size_id)),
+    );
     const promotionPriority = new Map(activePromotions.map((promotion, index) => [promotion.id, index]));
 
     return {
@@ -251,6 +239,7 @@ export async function loadOrderValidationContext(
         promotionMap,
         activePromotions,
         eligiblePromotionIds,
+        eligibleGiftQuantityByPromotion,
         blockedProductIds,
         purchasedQuantityByProduct,
         sales,

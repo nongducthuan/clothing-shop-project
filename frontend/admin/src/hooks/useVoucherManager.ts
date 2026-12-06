@@ -7,8 +7,21 @@ import type { FormEvent } from "react";
 
 interface CatalogItem { id: number; name: string; name_vi?: string; name_en?: string; gender?: string; category_id?: number; [key: string]: unknown }
 type Scope = "all" | "category" | "product";
-export interface VoucherRecord { id: number; code: string; discount_percent: number | string; max_discount_amount?: number | string; min_order_value?: number | string; usage_limit?: number | string | null; start_date?: string; end_date?: string; apply_scope?: Scope; productIds?: number[]; categoryIds?: number[]; [key: string]: unknown }
+export interface VoucherRecord { id: number; code: string; discount_percent: number | string; max_discount_amount?: number | string | null; min_order_value?: number | string | null; usage_limit?: number | string | null; start_date?: string; end_date?: string; apply_scope?: Scope; productIds?: number[]; categoryIds?: number[]; [key: string]: unknown }
 export interface VoucherForm { code: string; discount_percent: string | number; max_discount_amount: string | number; min_order_value: string | number; usage_limit: string | number; start_date: string; end_date: string; apply_scope: Scope }
+
+export function mapVoucherToForm(voucher: VoucherRecord): VoucherForm {
+  return {
+    code: voucher.code || "",
+    discount_percent: String(voucher.discount_percent),
+    max_discount_amount: voucher.max_discount_amount != null ? String(voucher.max_discount_amount) : "",
+    min_order_value: voucher.min_order_value ? String(voucher.min_order_value) : "",
+    usage_limit: voucher.usage_limit != null ? String(voucher.usage_limit) : "",
+    start_date: toLocalDateTimeInput(voucher.start_date),
+    end_date: toLocalDateTimeInput(voucher.end_date),
+    apply_scope: voucher.apply_scope || "all",
+  };
+}
 
 export default function useVoucherManager() {
   const { showToast } = useToast();
@@ -108,16 +121,7 @@ export default function useVoucherManager() {
   const handleEdit = (voucher: VoucherRecord) => {
     const scope = voucher.apply_scope || "all";
     setEditingId(voucher.id);
-    setFormData({
-      code: voucher.code || "",
-      discount_percent: String(voucher.discount_percent),
-      max_discount_amount: voucher.max_discount_amount ? String(voucher.max_discount_amount) : "",
-      min_order_value: voucher.min_order_value ? String(voucher.min_order_value) : "",
-      usage_limit: voucher.usage_limit ? String(voucher.usage_limit) : "",
-      start_date: toLocalDateTimeInput(voucher.start_date),
-      end_date: toLocalDateTimeInput(voucher.end_date),
-      apply_scope: scope
-    });
+    setFormData(mapVoucherToForm(voucher));
     setApplyScope(scope);
     setSelectedCategoryIds(scope === "category" && Array.isArray(voucher.categoryIds) ? voucher.categoryIds.map(Number) : []);
     setSelectedProductIds(scope === "product" && Array.isArray(voucher.productIds) ? voucher.productIds.map(Number) : []);

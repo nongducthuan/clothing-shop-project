@@ -281,12 +281,25 @@ async function reservePromotionGiftQuota(
         const updated = await tx.buyXGetYPromotion.updateMany({
             where: {
                 id: promotion.id,
-                is_active: true,
-                status: 'active',
-                start_date: { lte: now },
-                end_date: { gte: now },
+                is_active: promotion.is_active,
+                status: promotion.status,
+                start_date: promotion.start_date,
+                end_date: promotion.end_date,
+                buy_product_id: promotion.buy_product_id,
+                buy_quantity: promotion.buy_quantity,
+                gift_product_id: promotion.gift_product_id,
+                gift_quantity: promotion.gift_quantity,
+                max_gift_per_order: promotion.max_gift_per_order,
+                priority: promotion.priority,
+                is_stackable: promotion.is_stackable,
                 total_gifts_issued: promotion.total_gifts_issued,
                 total_gift_limit: promotion.total_gift_limit,
+                AND: [
+                    { start_date: { lte: now } },
+                    { end_date: { gte: now } },
+                    { is_active: true },
+                    { status: 'active' },
+                ],
             },
             data: { total_gifts_issued: { increment: giftQuantity } },
         });
@@ -324,13 +337,43 @@ export async function validateAndReserveItems(
     tx: TxClient,
     items: OrderRequestItem[]
 ): Promise<{ itemsToSave: OrderItemToSave[]; serverCalculatedTotal: number; blockedProductIds: Set<number> }> {
+    const purchasedItems = items.filter(item => item.is_gift !== true);
+    if (purchasedItems.length === 0) {
+        throw new OrderCreationError(400, 'Order must contain at least one purchased item.');
+    }
+
     const context = await loadOrderValidationContext(tx, items);
+    const requestedGiftByPromotion = new Map<number, OrderRequestItem>();
+    for (const item of items) {
+        if (item.is_gift !== true || item.promotion_id == null) continue;
+        const promotionId = Number(item.promotion_id);
+        if (!Number.isSafeInteger(promotionId) || promotionId <= 0 || requestedGiftByPromotion.has(promotionId)) continue;
+        requestedGiftByPromotion.set(promotionId, item);
+    }
+    const serverGiftItems: OrderRequestItem[] = [];
+    for (const [promotionId, quantity] of context.eligibleGiftQuantityByPromotion) {
+        const promotion = context.promotionMap.get(promotionId);
+        if (!promotion) continue;
+        const preference = requestedGiftByPromotion.get(promotionId);
+        if (preference && Number(preference.product_id) !== promotion.gift_product_id) {
+            throw new OrderCreationError(400, 'Gift product does not match the active promotion.');
+        }
+        serverGiftItems.push({
+            product_id: promotion.gift_product_id,
+            color_id: preference?.color_id ?? null,
+            size_id: preference?.size_id ?? null,
+            quantity,
+            is_gift: true,
+            promotion_id: promotion.id,
+        });
+    }
+
     const itemsToSave: OrderItemToSave[] = [];
     const stockDecrements = new Map<number, StockDecrement>();
     const giftQuantityByPromotion = new Map<number, number>();
     let serverCalculatedTotal = 0;
 
-    const orderedItems = orderItemsForReservation(items, context.promotionPriority);
+    const orderedItems = orderItemsForReservation([...purchasedItems, ...serverGiftItems], context.promotionPriority);
     for (const item of orderedItems) {
         serverCalculatedTotal += processOrderItem(
             item,

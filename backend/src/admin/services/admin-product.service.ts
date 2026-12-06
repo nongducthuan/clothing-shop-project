@@ -50,18 +50,34 @@ export class AdminProductService {
     }
 
     const gender = typeof query.gender === 'string' ? query.gender.trim().toLowerCase() : '';
-    if (GENDERS.includes(gender as (typeof GENDERS)[number])) {
+    if (gender && gender !== 'all') {
+      if (!GENDERS.includes(gender as (typeof GENDERS)[number])) {
+        throw new BadRequestException({ message: 'Invalid gender filter' });
+      }
       where.gender = gender as Prisma.ProductWhereInput['gender'];
     }
 
-    const categoryIdsRaw = [query.category_ids, query.category_id]
-      .filter((value): value is string => typeof value === 'string' && value.trim() !== '' && value !== 'all')
-      .join(',');
-    const categoryIds = Array.from(new Set(categoryIdsRaw.split(',')
-      .map((value) => Number(value.trim()))
-      .filter((value) => Number.isInteger(value) && value > 0)));
-    if (categoryIds.length) where.category_id = { in: categoryIds };
+    const categoryTokens = [query.category_ids, query.category_id]
+      .filter((value): value is string => typeof value === 'string' && value.trim() !== '')
+      .flatMap((value) => value.split(',').map((token) => token.trim()).filter((token) => token && token.toLowerCase() !== 'all'));
+    const categoryIds = categoryTokens.map((value) => {
+      const id = Number(value);
+      if (!Number.isSafeInteger(id) || id <= 0 || id > 2_147_483_647) {
+        throw new BadRequestException({ message: 'Invalid category filter' });
+      }
+      return id;
+    });
+    const uniqueCategoryIds = Array.from(new Set(categoryIds));
+    if (uniqueCategoryIds.length) where.category_id = { in: uniqueCategoryIds };
     return where;
+  }
+
+  private parseProductId(value: string): number {
+    const id = Number(value);
+    if (!Number.isSafeInteger(id) || id <= 0 || id > 2_147_483_647) {
+      throw new BadRequestException({ message: 'Invalid product id' });
+    }
+    return id;
   }
 
   private async validateGenderAndCategory(gender: unknown, categoryId: unknown) {
@@ -152,7 +168,7 @@ export class AdminProductService {
 
   async editProduct(id: string, payload: AdminProductPayload) {
     try {
-      const productId = Number(id);
+      const productId = this.parseProductId(id);
       if (payload.gender !== undefined || payload.category_id !== undefined) {
         const existing = (payload.gender === undefined || payload.category_id === undefined)
           ? await this.prisma.product.findUnique({ where: { id: productId }, select: { gender: true, category_id: true } })
@@ -200,11 +216,14 @@ export class AdminProductService {
 
   async removeProduct(id: string) {
     try {
-      const productId = Number(id);
-      if (!Number.isInteger(productId) || productId <= 0) throw new BadRequestException({ message: 'Invalid product id' });
+      const productId = this.parseProductId(id);
       await this.prisma.product.update({ where: { id: productId }, data: { is_active: false } });
       return { affected: 1 };
     } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new NotFoundException({ message: 'Product not found' });
+      }
       console.error(error);
       throw new InternalServerErrorException({ message: 'Server error deleting product' });
     }
@@ -212,13 +231,14 @@ export class AdminProductService {
 
   async getProductDetail(id: string) {
     try {
+      const productId = this.parseProductId(id);
       const product = await this.prisma.product.findUnique({
-        where: { id: Number(id) }, include: { colors: { include: { sizes: true } } },
+        where: { id: productId }, include: { colors: { include: { sizes: true } } },
       });
       if (!product) throw new NotFoundException({ message: 'Not found' });
       return product;
     } catch (error) {
-      if (error instanceof NotFoundException) throw error;
+      if (error instanceof BadRequestException || error instanceof NotFoundException) throw error;
       console.error(error);
       throw new InternalServerErrorException({ message: 'Server error' });
     }

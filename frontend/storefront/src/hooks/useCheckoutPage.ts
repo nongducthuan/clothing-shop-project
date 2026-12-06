@@ -17,6 +17,20 @@ import { useRequiredContext } from "@shop/shared/hooks/useRequiredContext";
 import { useCartRefresh } from "./useCartRefresh";
 import type { CartItem } from "@shop/shared/types";
 
+export interface CheckoutPromotion {
+  id: number;
+  name?: string;
+  buy_product_id: number;
+  buy_quantity: number;
+  gift_product_id: number;
+  gift_quantity: number;
+  max_gift_per_order: number | null;
+  total_gift_limit: number | null;
+  total_gifts_issued: number;
+  is_stackable: boolean;
+  [key: string]: unknown;
+}
+
 export interface CheckoutGift {
   giftProductId: number;
   quantity: number;
@@ -134,7 +148,7 @@ export function useCheckoutPage() {
   const { cart, setCart, clearCart } = useRequiredContext(CartContext, 'CartContext');
   useCartRefresh(cart, setCart);
   const { user, discount, tier } = useRequiredContext(AuthContext, 'AuthContext');
-  const { t, language, translateApiMessage } = useLanguage();
+  const { t, language, translateApiMessage, getLocalizedText } = useLanguage();
   const { fetchCurrentLocation, isLocating, locationError } = useGeolocation();
 
   const [statusMessage, setStatusMessage] = useState("");
@@ -142,6 +156,8 @@ export function useCheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState("cod");
   const [guestInfo, setGuestInfo] = useState({ name: "", phone: "", email: "" });
   const [giftDetails, setGiftDetails] = useState<Record<number, CheckoutGiftDetail>>({});
+  const [activePromotions, setActivePromotions] = useState<CheckoutPromotion[]>([]);
+  const [promotionsLoaded, setPromotionsLoaded] = useState(false);
   const fetchedGiftIdsRef = useRef<Set<number>>(new Set());
   // F-5: clear redirect timer on unmount
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -156,10 +172,97 @@ export function useCheckoutPage() {
   const [appliedVoucher, setAppliedVoucher] = useState<CheckoutRouteState["appliedVoucher"]>(
     () => routeState?.appliedVoucher ?? savedCheckoutState?.appliedVoucher ?? null
   );
-  const earnedGifts = useMemo(
+
+  useEffect(() => {
+    let cancelled = false;
+    API.get("/promotions")
+      .then((res) => {
+        if (cancelled) return;
+        const list = res.data?.data || res.data;
+        setActivePromotions(Array.isArray(list) ? (list as CheckoutPromotion[]) : []);
+        setPromotionsLoaded(true);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("Checkout promotions error:", err);
+        setActivePromotions([]);
+        setPromotionsLoaded(true);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  const initialGifts = useMemo(
     () => routeState?.earnedGifts ?? savedCheckoutState?.earnedGifts ?? [],
     [routeState, savedCheckoutState]
   );
+
+  const earnedGifts = useMemo(() => {
+    if (cart.length === 0) return [];
+    if (!promotionsLoaded) return initialGifts;
+
+    const cartProductQtys: Record<number, number> = {};
+    cart.forEach((item) => {
+      cartProductQtys[item.id] = (cartProductQtys[item.id] || 0) + (item.quantity ?? 1);
+    });
+
+    const preferredByPromo = new Map<number, CheckoutGift>();
+    const preferredByProduct = new Map<number, CheckoutGift>();
+    initialGifts.forEach((g) => {
+      preferredByPromo.set(g.promoId, g);
+      preferredByProduct.set(g.giftProductId, g);
+    });
+
+    const gifts: CheckoutGift[] = [];
+    const remainingGiftStockByProduct: Record<number, number> = {};
+    const stoppedBuyProductIds = new Set<number>();
+
+    for (const promo of activePromotions) {
+      if (stoppedBuyProductIds.has(promo.buy_product_id)) continue;
+      const productQty = cartProductQtys[promo.buy_product_id] || 0;
+      if (productQty < promo.buy_quantity) continue;
+
+      let totalGiftQty = Math.floor(productQty / promo.buy_quantity) * promo.gift_quantity;
+      if (promo.max_gift_per_order && totalGiftQty > promo.max_gift_per_order) {
+        totalGiftQty = promo.max_gift_per_order;
+      }
+      if (promo.total_gift_limit !== null && promo.total_gift_limit !== undefined) {
+        const remainingLimit = Math.max(0, promo.total_gift_limit - promo.total_gifts_issued);
+        totalGiftQty = Math.min(totalGiftQty, remainingLimit);
+      }
+
+      const giftProdId = promo.gift_product_id;
+      const detail = giftDetails[giftProdId];
+      const giftSizes = detail?.colors?.flatMap((color) => color.sizes ?? []) ?? [];
+      const hasTrackedVariantStock = giftSizes.length > 0;
+      if (hasTrackedVariantStock) {
+        const availableStock = Math.max(
+          0,
+          giftSizes.reduce((sum, size) => sum + Math.max(0, Number(size.stock) || 0), 0) - (cartProductQtys[giftProdId] || 0)
+        );
+        const remainingStock = remainingGiftStockByProduct[giftProdId] ?? availableStock;
+        totalGiftQty = Math.min(totalGiftQty, remainingStock);
+        if (totalGiftQty > 0) {
+          remainingGiftStockByProduct[giftProdId] = Math.max(0, remainingStock - totalGiftQty);
+        }
+      }
+
+      if (totalGiftQty > 0) {
+        const preferred = preferredByPromo.get(promo.id) ?? preferredByProduct.get(giftProdId);
+        gifts.push({
+          promoId: promo.id,
+          promoName: getLocalizedText(promo, "name") || promo.name || preferred?.promoName,
+          promo: { is_stackable: promo.is_stackable, buy_product_id: promo.buy_product_id },
+          giftProductId: giftProdId,
+          quantity: totalGiftQty,
+          color_id: preferred?.color_id ?? null,
+          size_id: preferred?.size_id ?? null,
+        });
+        if (promo.is_stackable === false) stoppedBuyProductIds.add(promo.buy_product_id);
+      }
+    }
+
+    return gifts;
+  }, [cart, promotionsLoaded, initialGifts, activePromotions, giftDetails, getLocalizedText]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -227,10 +330,10 @@ export function useCheckoutPage() {
           setAppliedVoucher(null);
         }
       })
-      .catch((error: unknown) => {
+      .catch(() => {
         if (cancelled) return;
-        const payload = (error as { response?: { data?: unknown } }).response?.data;
-        if (payload) setAppliedVoucher(null);
+        // A preview from the old cart must not keep changing the total after a failed refresh.
+        setAppliedVoucher(null);
       });
     return () => { cancelled = true; };
   }, [appliedVoucherCode, subtotal, membershipDiscount, cart, blockedDiscountProductIds]);

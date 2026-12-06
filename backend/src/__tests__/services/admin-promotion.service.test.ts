@@ -7,10 +7,22 @@ const prismaMock = {
     create: jest.fn(),
     update: jest.fn(),
   },
+  $transaction: jest.fn(),
+};
+const txMock = {
+  buyXGetYPromotion: {
+    findUnique: jest.fn(),
+    updateMany: jest.fn(),
+    update: jest.fn(),
+  },
+  orderItem: { count: jest.fn() },
 };
 const service = new AdminPromotionService(prismaMock as unknown as PrismaService);
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  prismaMock.$transaction.mockImplementation(async (callback: (tx: typeof txMock) => unknown) => callback(txMock));
+});
 
 describe('AdminPromotionService', () => {
   it('lists active promotions newest first', async () => {
@@ -84,12 +96,25 @@ describe('AdminPromotionService', () => {
   });
 
   it('partial updatePromotion omits undefined numeric/date fields instead of writing NaN', async () => {
-    prismaMock.buyXGetYPromotion.update.mockResolvedValue({ id: 9 });
+    txMock.buyXGetYPromotion.updateMany.mockResolvedValue({ count: 1 });
+    txMock.buyXGetYPromotion.findUnique.mockResolvedValue({
+      id: 9,
+      start_date: new Date('2026-01-01T00:00:00.000Z'),
+      end_date: new Date('2027-01-01T00:00:00.000Z'),
+      total_gifts_issued: 0,
+      total_gift_limit: null,
+      buy_product_id: 1,
+      gift_product_id: 3,
+      buy_quantity: 2,
+      gift_quantity: 1,
+    });
+    txMock.orderItem.count.mockResolvedValue(0);
+    txMock.buyXGetYPromotion.update.mockResolvedValue({ id: 9 });
     await expect(service.updatePromotion('9', { name: 'Updated name' })).resolves.toEqual({
       success: true,
       message: 'Updated successfully',
     });
-    const updateArg = prismaMock.buyXGetYPromotion.update.mock.calls[0][0];
+    const updateArg = txMock.buyXGetYPromotion.update.mock.calls[0][0];
     expect(updateArg.data.buy_product_id).toBeUndefined();
     expect(updateArg.data.start_date).toBeUndefined();
     expect(updateArg.data.end_date).toBeUndefined();

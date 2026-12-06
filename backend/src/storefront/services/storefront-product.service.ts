@@ -172,7 +172,7 @@ export class StorefrontProductService {
       if (userId) void this.recordInteraction(userId, productId, 'view');
       return response;
     } catch (error) {
-      if (error instanceof NotFoundException) throw error;
+      if (error instanceof BadRequestException || error instanceof NotFoundException) throw error;
       console.error('Error getProduct:', error);
       throw new InternalServerErrorException({ message: 'Server error' });
     }
@@ -198,6 +198,7 @@ export class StorefrontProductService {
         include: { sizes: true },
       });
     } catch (error) {
+      if (error instanceof BadRequestException) throw error;
       console.error('Error getProductOptions:', error);
       throw new InternalServerErrorException({ message: 'Server error' });
     }

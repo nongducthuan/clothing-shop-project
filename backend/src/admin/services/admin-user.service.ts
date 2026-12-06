@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { PrismaService } from '../../prisma/prisma.service';
+import { Prisma } from '../../generated/prisma/client';
 import { AppError } from '../../utils/AppError';
 import {
   EMAIL_REGEX,
@@ -29,13 +30,18 @@ const ADMIN_MEMBERSHIP_SELECT = {
   discount_percent: true,
 } as const;
 
+function prismaErrorCode(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return null;
+  return typeof error.code === 'string' ? error.code : null;
+}
+
 @Injectable()
 export class AdminUserService {
   constructor(private readonly prisma: PrismaService) {}
 
   private async resolveMembershipId(value: unknown): Promise<number | null> {
     if (value === null || value === undefined || value === '') {
-      const normal = await this.prisma.membership.findFirst({ where: { min_spending: 0 }, orderBy: { id: 'asc' } });
+      const normal = await this.prisma.membership.findFirst({ where: { min_spending: 0, is_active: true }, orderBy: { id: 'asc' } });
       return normal?.id ?? null;
     }
     const id = Number(value);
@@ -137,9 +143,6 @@ export class AdminUserService {
     if (role !== undefined) {
       const nextRole = normalizeRole(role);
       if (id === currentAdminId && nextRole !== 'admin') throw new AppError('You cannot remove your own admin role', 400);
-      if (existing.role === 'admin' && nextRole !== 'admin' && await this.prisma.user.count({ where: { role: 'admin' } }) <= 1) {
-        throw new AppError('Cannot demote the last admin account', 400);
-      }
       if (nextRole !== existing.role) {
         data.role = nextRole;
         data.refresh_token = null;
@@ -147,12 +150,33 @@ export class AdminUserService {
     }
     if (membership_id !== undefined) data.membership_id = await this.resolveMembershipId(membership_id);
     if (!Object.keys(data).length) throw new AppError('No changes provided', 400);
-    const updated = await this.prisma.user.update({
-      where: { id },
-      data: data as never,
-      select: { ...ADMIN_USER_SAFE_SELECT, membership: { select: ADMIN_MEMBERSHIP_SELECT } },
-    });
-    return { message: 'User account updated successfully', data: updated };
+    try {
+      const updated = existing.role === 'admin' && data.role === 'customer'
+        ? await this.prisma.$transaction(async (tx) => {
+            const current = await tx.user.findUnique({ where: { id }, select: { id: true, role: true } });
+            if (!current) throw new AppError('User not found', 404);
+            if (current.role === 'admin' && await tx.user.count({ where: { role: 'admin' } }) <= 1) {
+              throw new AppError('Cannot demote the last admin account', 400);
+            }
+            return tx.user.update({
+              where: { id },
+              data: data as never,
+              select: { ...ADMIN_USER_SAFE_SELECT, membership: { select: ADMIN_MEMBERSHIP_SELECT } },
+            });
+          }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })
+        : await this.prisma.user.update({
+            where: { id },
+            data: data as never,
+            select: { ...ADMIN_USER_SAFE_SELECT, membership: { select: ADMIN_MEMBERSHIP_SELECT } },
+          });
+      return { message: 'User account updated successfully', data: updated };
+    } catch (error) {
+      if (prismaErrorCode(error) === 'P2034') {
+        throw new AppError('Admin roles changed concurrently. Refresh and try again.', 409);
+      }
+      if (prismaErrorCode(error) === 'P2002') throw new AppError('Phone number is already in use', 400);
+      throw error;
+    }
   }
 
   async resetUserPassword(rawId: string, payload: Record<string, unknown>) {
@@ -168,13 +192,23 @@ export class AdminUserService {
   async deleteUser(rawId: string, currentAdminId: number | undefined) {
     const id = parseId(rawId, 'user');
     if (id === currentAdminId) throw new AppError('You cannot delete your own account', 400);
-    const existing = await this.prisma.user.findUnique({ where: { id }, select: { id: true, role: true, _count: { select: { orders: true } } } });
-    if (!existing) throw new AppError('User not found', 404);
-    if (existing._count.orders > 0) throw new AppError('Cannot delete a user who already has orders', 400);
-    if (existing.role === 'admin' && await this.prisma.user.count({ where: { role: 'admin' } }) <= 1) {
-      throw new AppError('Cannot delete the last admin account', 400);
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const existing = await tx.user.findUnique({ where: { id }, select: { id: true, role: true, _count: { select: { orders: true } } } });
+        if (!existing) throw new AppError('User not found', 404);
+        if (existing._count.orders > 0) throw new AppError('Cannot delete a user who already has orders', 400);
+        if (existing.role === 'admin' && await tx.user.count({ where: { role: 'admin' } }) <= 1) {
+          throw new AppError('Cannot delete the last admin account', 400);
+        }
+        await tx.user.delete({ where: { id } });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+      if (prismaErrorCode(error) === 'P2034') {
+        throw new AppError('Admin roles changed concurrently. Refresh and try again.', 409);
+      }
+      if (prismaErrorCode(error) === 'P2003') throw new AppError('Cannot delete a user who has linked records', 409);
+      throw error;
     }
-    await this.prisma.user.delete({ where: { id } });
     return { message: 'User account deleted successfully' };
   }
 }

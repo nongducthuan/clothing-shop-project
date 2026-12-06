@@ -45,15 +45,50 @@ export async function applyVoucherDiscount(
         throw new OrderCreationError(400, 'Voucher does not exist or has been disabled.');
     }
 
+    const voucherSnapshot = await tx.voucher.findUnique({ where: { id: parsedVoucherId } });
+    if (!voucherSnapshot || !voucherSnapshot.status) throw new OrderCreationError(400, 'Voucher does not exist or has been disabled.');
+    if (voucherSnapshot.usage_limit !== null && voucherSnapshot.usage_limit <= 0) throw new OrderCreationError(409, 'Voucher usage limit reached.');
+    const now = new Date();
+    if (voucherSnapshot.start_date && now < voucherSnapshot.start_date) throw new OrderCreationError(400, 'Voucher is not active yet.');
+    if (voucherSnapshot.end_date && now > voucherSnapshot.end_date) throw new OrderCreationError(400, 'Voucher has expired.');
+
+    // Reserve atomically before calculating eligibility so an admin update can't
+    // change voucher scope or terms between reading them and creating the order.
+    const voucherUpdateResult = await tx.voucher.updateMany({
+        where: {
+            id: parsedVoucherId,
+            status: true,
+            code: voucherSnapshot.code,
+            start_date: voucherSnapshot.start_date,
+            end_date: voucherSnapshot.end_date,
+            discount_percent: voucherSnapshot.discount_percent,
+            max_discount_amount: voucherSnapshot.max_discount_amount,
+            min_order_value: voucherSnapshot.min_order_value,
+            apply_scope: voucherSnapshot.apply_scope,
+            ...(voucherSnapshot.usage_limit === null
+                ? { usage_limit: null }
+                : { usage_limit: { gte: 1 } }),
+            AND: [
+                { OR: [{ start_date: null }, { start_date: { lte: now } }] },
+                { OR: [{ end_date: null }, { end_date: { gte: now } }] },
+            ],
+        },
+        data: {
+            ...(voucherSnapshot.usage_limit === null ? {} : { usage_limit: { decrement: 1 } }),
+            used_count: { increment: 1 },
+        },
+    });
+    if (voucherUpdateResult.count === 0) {
+        throw new OrderCreationError(409, 'Voucher changed or was consumed by another user. Please try again.');
+    }
+
+    // Reload the relation scope after acquiring the row lock. It may have changed
+    // while this order waited for an admin edit to finish.
     const voucher = await tx.voucher.findUnique({
         where: { id: parsedVoucherId },
         include: { product_vouchers: true, voucher_categories: true },
     });
-
-    if (!voucher || !voucher.status) throw new OrderCreationError(400, 'Voucher does not exist or has been disabled.');
-    if (voucher.usage_limit !== null && voucher.usage_limit <= 0) throw new OrderCreationError(409, 'Voucher usage limit reached.');
-    if (voucher.start_date && new Date() < voucher.start_date) throw new OrderCreationError(400, 'Voucher is not active yet.');
-    if (voucher.end_date && new Date() > voucher.end_date) throw new OrderCreationError(400, 'Voucher has expired.');
+    if (!voucher || !voucher.status) throw new OrderCreationError(409, 'Voucher is no longer available. Please try again.');
 
     const nonGiftItems = itemsToSave.filter(i => !i.is_gift);
     const goodsSubtotal = nonGiftItems.reduce((sum, i) => sum + Number(i.price) * Number(i.quantity), 0);
@@ -94,19 +129,6 @@ export async function applyVoucherDiscount(
         totalVoucherDiscount = Math.min(totalVoucherDiscount, toVnd(voucher.max_discount_amount));
     }
     totalVoucherDiscount = Math.min(totalVoucherDiscount, toVnd(eligibleTotal));
-
-    if (voucher.usage_limit !== null) {
-        const voucherUpdateResult = await tx.voucher.updateMany({
-            where: { id: Number(voucher_id), usage_limit: { gte: 1 } },
-            data: { usage_limit: { decrement: 1 }, used_count: { increment: 1 } },
-        });
-        if (voucherUpdateResult.count === 0) throw new OrderCreationError(409, 'Voucher was just fully consumed by other users.');
-    } else {
-        await tx.voucher.update({
-            where: { id: Number(voucher_id) },
-            data: { used_count: { increment: 1 } },
-        });
-    }
 
     return { totalVoucherDiscount, eligibleProductIds };
 }

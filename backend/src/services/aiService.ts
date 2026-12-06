@@ -132,9 +132,9 @@ async function getLivePromotionContext(prisma: PrismaClient, now: Date): Promise
             }),
         ]);
 
-        // Prisma cannot compare two columns (used_count and usage_limit) in a standard
-        // where clause, so discard vouchers whose usage quota has already been exhausted.
-        const usableVouchers = vouchers.filter(v => v.usage_limit === null || v.used_count < v.usage_limit);
+        // usage_limit is the remaining quota; used_count is historical and must not
+        // be compared with it to decide whether the voucher is exhausted.
+        const usableVouchers = vouchers.filter(v => v.usage_limit === null || v.usage_limit > 0);
 
         const promotionSummary = promotions.map(promotion => {
             const productNames = promotion.product_sales.map(item => item.product.name_vi || item.product.name);

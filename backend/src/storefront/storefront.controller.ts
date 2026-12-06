@@ -38,6 +38,7 @@ import { StorefrontReturnService, PersistedReturnImage } from './services/storef
 import { StorefrontPaymentService } from './services/storefront-payment.service';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { GuestEmail } from '../common/decorators/guest-email.decorator';
+import type { JwtPayload } from '../common/interfaces/jwt-payload.interface';
 import {
   registerSchema,
   loginSchema,
@@ -371,10 +372,14 @@ export class StorefrontController {
   }
 
   @Post('vouchers/apply')
+  @UseGuards(OptionalJwtAuthGuard)
   @HttpCode(200)
-  applyVoucher(@Body(new ZodValidationPipe(applyVoucherSchema)) validatedBody: {
-    code?: string; orderTotal?: number | string; subtotal?: number | string; membershipDiscountableSubtotal?: number | string; cartItems?: unknown;
-  }) {
-    return this.storefrontVoucherService.applyVoucher(validatedBody);
+  applyVoucher(
+    @Body(new ZodValidationPipe(applyVoucherSchema)) validatedBody: {
+      code?: string; orderTotal?: number | string; subtotal?: number | string; membershipDiscountableSubtotal?: number | string; cartItems?: unknown;
+    },
+    @CurrentUser() user?: JwtPayload,
+  ) {
+    return this.storefrontVoucherService.applyVoucher(validatedBody, user?.id);
   }
 }
