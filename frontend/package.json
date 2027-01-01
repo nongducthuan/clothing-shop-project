@@ -1,0 +1,20 @@
+{
+  "name": "clothing-shop-frontend",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "admin",
+    "storefront"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w storefront",
+    "dev:admin": "npm run dev -w admin",
+    "dev:storefront": "npm run dev -w storefront",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "check:i18n": "npm run check:i18n -w @shop/shared"
+  }
+}
